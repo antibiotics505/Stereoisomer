@@ -48,4 +48,20 @@ idle.Sample(t + .13f, false, true, Seed);
 Check("ineligible redraw clears a pending pulse", !idle.Quiet && float.IsPositiveInfinity(idle.Next));
 idle.Sample(0, true, true, Seed);
 Check("new time domain starts with a fresh quiet gap", idle.Start < 0 && idle.Next >= 4.5f && idle.Next <= 7.5f);
+// A second cancellation while the first fade is in progress must not restore amplitude.
+idle = new IdleMotion();
+for (int i = 0; i < 200; i++) {
+    t = i * .05f;
+    idle.Sample(t, true, true, Seed);
+    if (MathF.Abs(idle.Amount) > .04f) break;
+}
+idle.Sample(t + .01f, true, false, Seed);
+idle.Sample(t + .06f, true, false, Seed);
+idle.Sample(t + .07f, true, true, Seed);
+float beforeToggle = idle.Amount, delayedBeforeToggle = idle.Secondary;
+idle.Sample(t + .07f, true, false, Seed);
+Check("repeated activity edge preserves both partially faded channels",
+    !idle.Quiet && idle.Amount == beforeToggle && idle.Secondary == delayedBeforeToggle);
+idle.Sample(t + .14f, true, false, Seed);
+Check("repeated cancellation keeps the original fade deadline", idle.Start < 0 && idle.Amount == 0 && idle.Secondary == 0);
 return failures == 0 ? 0 : 1;

@@ -20,7 +20,10 @@ internal sealed class IdleMotion {
   }
   // The caller may change activity and draw again at the same simulation time.
   if(now==time&&quiet==Quiet)return;
-  if(!quiet&&Quiet){fadeStart=now;fading=true;Next=float.PositiveInfinity;}
+  if(!quiet&&Quiet){
+   if(!fading){fadeStart=now;fading=true;}
+   Next=float.PositiveInfinity;
+  }
   if(quiet&&!Quiet)Next=now+4.5f+3f*Random01();
   Quiet=quiet;
   if(Start>=0&&now>=Start+Duration){
