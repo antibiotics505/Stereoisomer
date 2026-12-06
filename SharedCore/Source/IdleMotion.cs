@@ -9,18 +9,31 @@ internal sealed class IdleMotion {
  public float Scale{get;private set;} public float Next=>(float)next;
  public bool Quiet{get;private set;}
  uint random;bool initialized,seeded,fading;
- double time,fadeStart,start=-1,next=double.PositiveInfinity;
+ const double TicksPerSecond=60;
+ double time,lastTick,fadeStart,start=-1,next=double.PositiveInfinity;
  public void Reset(){initialized=false;start=-1;Amount=Secondary=0;Quiet=false;next=double.PositiveInfinity;}
  float Random01(){random^=random<<13;random^=random>>17;random^=random<<5;return (random>>8)*(1f/16777216f);}
  static float Smooth(float x){x=Math.Clamp(x,0,1);return x*x*(3-2*x);}
  public void Sample(double now,bool eligible,bool quiet,int seed){
+  // Recover a whole tick only if it reproduces the supplied seconds exactly.
+  // External seconds clocks keep their own precision between those samples.
+  double nearest=Math.Round(now*TicksPerSecond);
+  SampleAt(now,nearest/TicksPerSecond==now?nearest:double.NaN,eligible,quiet,seed);
+ }
+ internal void SampleTicks(double tick,bool eligible,bool quiet,int seed)=>
+  SampleAt(tick/TicksPerSecond,tick,eligible,quiet,seed);
+
+ void SampleAt(double now,double tick,bool eligible,bool quiet,int seed){
   if(!double.IsFinite(now)||!eligible){Reset();return;}
+  double elapsed=double.IsFinite(tick)&&double.IsFinite(lastTick)
+      ?(tick-lastTick)/TicksPerSecond:now-time;
+  time=now;lastTick=tick;
   if(!seeded){random=unchecked((uint)seed*747796405u+2891336453u);if(random==0)random=1;seeded=true;}
-  if(!initialized||now<time||now-time>.25f){
-   initialized=true;time=now;start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;next=quiet?now+4.5f+3f*Random01():double.PositiveInfinity;return;
+  if(!initialized||elapsed<0||elapsed>.25){
+   initialized=true;start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;next=quiet?now+4.5f+3f*Random01():double.PositiveInfinity;return;
   }
   // The caller may change activity and draw again at the same simulation time.
-  if(now==time&&quiet==Quiet)return;
+  if(elapsed==0&&quiet==Quiet)return;
   if(!quiet&&Quiet){
    if(!fading){fadeStart=now;fading=true;}
    next=double.PositiveInfinity;
@@ -39,7 +52,6 @@ internal sealed class IdleMotion {
   float t=start<0?-1:(float)(now-start)*(.7f/Duration);
   Amount=start<0?0:Clip(t)*Scale*fade;
   Secondary=start<0?0:Clip(t-.045f)*Scale*fade;
-  time=now;
  }
 
  internal static object Create()=>new IdleMotion();

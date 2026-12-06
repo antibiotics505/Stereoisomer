@@ -54,8 +54,18 @@ public sealed class IdleMotionV1 {
     public (float Amount, float Secondary, int Pulses, float Start, float Duration, float Scale, float Next, bool Quiet)
         SamplePrecise(double now, bool eligible, bool quiet, int seed) {
         state.Sample(now, eligible, quiet, seed);
-        return (state.Amount, state.Secondary, state.Pulses, state.Start, state.Duration, state.Scale, state.Next, state.Quiet);
+        return Snapshot;
     }
+
+    /// <summary>Sample the native 60 Hz game clock with its render fraction intact.</summary>
+    public (float Amount, float Secondary, int Pulses, float Start, float Duration, float Scale, float Next, bool Quiet)
+        SampleTicks(double tick, bool eligible, bool quiet, int seed) {
+        state.SampleTicks(tick, eligible, quiet, seed);
+        return Snapshot;
+    }
+
+    (float, float, int, float, float, float, float, bool) Snapshot =>
+        (state.Amount, state.Secondary, state.Pulses, state.Start, state.Duration, state.Scale, state.Next, state.Quiet);
 
     public static float Clip(float time) => IdleMotion.Clip(time);
 }
