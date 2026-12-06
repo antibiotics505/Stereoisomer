@@ -168,6 +168,7 @@ The [foreground handoff protocol](FOREGROUND_TAIL.md) reproduces the million-out
 The cache port is based on Stereoisomer `00096011a00ba23bb57d876812c9c96cce39c1aa` and provider `5126839fd92cb984569fc9a7d41723572f21e9ce`. For a cache-only comparison, the intermediate port commits are `756257cd4884f773794bf51d49e8658726d3c7a6` and `bda3249efd6f4c6be6aa9fc55d3bed89a9ed28ed`. The unchanged UAT stores per-fit files under the player's save-data root. Automatic import exists only on the port and later. Use the same player directory in legacy cross-save trials.
 
 - [Low-reuse foreground and allocation controls](ALLOCATION_HANDOFF.md)
+- [Bit-exact garment envelope directions, full layered timing and lifetime controls](ENVELOPE_RAYS.md)
 - [Concurrent import, owner waits and positive controls](IMPORT_WAITS.md)
 - [Stopped-store index, rollback and changing-history writes](../fit-cache-maintenance/README.md)
 
