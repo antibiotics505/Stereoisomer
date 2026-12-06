@@ -5,39 +5,40 @@ namespace SharedFigureRuntime;
 internal sealed class IdleMotion {
  public float Amount{get;private set;} public float Secondary{get;private set;}
  public int Pulses{get;private set;}
- public float Start{get;private set;}=-1; public float Duration{get;private set;}
- public float Scale{get;private set;} public float Next{get;private set;}=float.PositiveInfinity;
+ public float Start=>(float)start; public float Duration{get;private set;}
+ public float Scale{get;private set;} public float Next=>(float)next;
  public bool Quiet{get;private set;}
- uint random;bool initialized,seeded,fading;float time,fadeStart;
- public void Reset(){initialized=false;Start=-1;Amount=Secondary=0;Quiet=false;Next=float.PositiveInfinity;}
+ uint random;bool initialized,seeded,fading;
+ double time,fadeStart,start=-1,next=double.PositiveInfinity;
+ public void Reset(){initialized=false;start=-1;Amount=Secondary=0;Quiet=false;next=double.PositiveInfinity;}
  float Random01(){random^=random<<13;random^=random>>17;random^=random<<5;return (random>>8)*(1f/16777216f);}
  static float Smooth(float x){x=Math.Clamp(x,0,1);return x*x*(3-2*x);}
- public void Sample(float now,bool eligible,bool quiet,int seed){
-  if(!float.IsFinite(now)||!eligible){Reset();return;}
+ public void Sample(double now,bool eligible,bool quiet,int seed){
+  if(!double.IsFinite(now)||!eligible){Reset();return;}
   if(!seeded){random=unchecked((uint)seed*747796405u+2891336453u);if(random==0)random=1;seeded=true;}
   if(!initialized||now<time||now-time>.25f){
-   initialized=true;time=now;Start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;Next=quiet?now+4.5f+3f*Random01():float.PositiveInfinity;return;
+   initialized=true;time=now;start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;next=quiet?now+4.5f+3f*Random01():double.PositiveInfinity;return;
   }
   // The caller may change activity and draw again at the same simulation time.
   if(now==time&&quiet==Quiet)return;
   if(!quiet&&Quiet){
    if(!fading){fadeStart=now;fading=true;}
-   Next=float.PositiveInfinity;
+   next=double.PositiveInfinity;
   }
-  if(quiet&&!Quiet)Next=now+4.5f+3f*Random01();
+  if(quiet&&!Quiet)next=now+4.5f+3f*Random01();
   Quiet=quiet;
-  if(Start>=0&&now>=Start+Duration){
-   float end=Start+Duration;Start=-1;
-   if(quiet)Next=end+4.5f+3f*Random01();
+  if(start>=0&&now>=start+Duration){
+   double end=start+Duration;start=-1;
+   if(quiet)next=end+4.5f+3f*Random01();
   }
   // Comparable average cadence to DG's ear flick (128 ticks,30% chance),
   // with a bounded quiet gap and our own smooth one-second spring waveform.
-  if(quiet&&Start<0&&now>=Next){Start=Next;Duration=.90f+.20f*Random01();Scale=.50f+.15f*Random01();fading=false;Pulses++;}
-  float fade=fading?1-Smooth((now-fadeStart)/.12f):quiet?1:0;
-  if(fade==0)Start=-1;
-  float t=Start<0?-1:(now-Start)*(.7f/Duration);
-  Amount=Start<0?0:Clip(t)*Scale*fade;
-  Secondary=Start<0?0:Clip(t-.045f)*Scale*fade;
+  if(quiet&&start<0&&now>=next){start=next;Duration=.90f+.20f*Random01();Scale=.50f+.15f*Random01();fading=false;Pulses++;}
+  float fade=fading?1-Smooth((float)(now-fadeStart)/.12f):quiet?1:0;
+  if(fade==0)start=-1;
+  float t=start<0?-1:(float)(now-start)*(.7f/Duration);
+  Amount=start<0?0:Clip(t)*Scale*fade;
+  Secondary=start<0?0:Clip(t-.045f)*Scale*fade;
   time=now;
  }
 

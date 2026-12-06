@@ -22,6 +22,7 @@
     "methods": [
       "Single Clip(Single)",
       "System.ValueTuple`8[System.Single,System.Single,System.Int32,System.Single,System.Single,System.Single,System.Single,System.ValueTuple`1[System.Boolean]] Sample(Single, Boolean, Boolean, Int32)",
+      "System.ValueTuple`8[System.Single,System.Single,System.Int32,System.Single,System.Single,System.Single,System.Single,System.ValueTuple`1[System.Boolean]] SamplePrecise(Double, Boolean, Boolean, Int32)",
       "Void Reset()"
     ]
   },

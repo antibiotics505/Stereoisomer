@@ -48,7 +48,11 @@ public sealed class IdleMotionV1 {
     public void Reset() => state.Reset();
 
     public (float Amount, float Secondary, int Pulses, float Start, float Duration, float Scale, float Next, bool Quiet)
-        Sample(float now, bool eligible, bool quiet, int seed) {
+        Sample(float now, bool eligible, bool quiet, int seed) => SamplePrecise(now, eligible, quiet, seed);
+
+    /// <summary>Take absolute game seconds before rounding the local pulse or fade phase.</summary>
+    public (float Amount, float Secondary, int Pulses, float Start, float Duration, float Scale, float Next, bool Quiet)
+        SamplePrecise(double now, bool eligible, bool quiet, int seed) {
         state.Sample(now, eligible, quiet, seed);
         return (state.Amount, state.Secondary, state.Pulses, state.Start, state.Duration, state.Scale, state.Next, state.Quiet);
     }

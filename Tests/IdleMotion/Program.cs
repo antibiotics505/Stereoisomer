@@ -1,5 +1,7 @@
 using SharedFigureRuntime;
 
+if(args.Contains("--long-save"))return LongTimeline.Compare();
+
 const int Seed = 17;
 int failures = 0;
 
