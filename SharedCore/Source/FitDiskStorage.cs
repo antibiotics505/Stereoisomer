@@ -5,21 +5,28 @@ namespace SharedFigureRuntime;
 
 internal static class FitDiskStorage {
     const int Limit=4*1024*1024;
-    const int Capacity=48*1024*1024;
-    const int MaxEntries=512;
     static readonly object PublicationGate=new();
 
-    internal static IDisposable EnterLoadTransition() => new LoadTransition();
+    static readonly object DatabaseAdmission = new();
+
+    // The legacy entry point still fences V1 file publication and V2 admission.
+    // Acquire the legacy gate first so a V1 file move never holds the database gate.
+    internal static IDisposable EnterLoadTransition() => new LoadTransition(true);
+    internal static IDisposable EnterDatabaseTransition() => new LoadTransition(false);
 
     sealed class LoadTransition : IDisposable {
-        bool held;
+        bool legacy, database;
 
-        internal LoadTransition() => Monitor.Enter(PublicationGate,ref held);
+        internal LoadTransition(bool includeLegacy) {
+            try {
+                if (includeLegacy) Monitor.Enter(PublicationGate,ref legacy);
+                Monitor.Enter(DatabaseAdmission,ref database);
+            } catch { Dispose(); throw; }
+        }
 
         public void Dispose() {
-            if(!held)return;
-            Monitor.Exit(PublicationGate);
-            held=false;
+            if (database) { Monitor.Exit(DatabaseAdmission); database=false; }
+            if (legacy) { Monitor.Exit(PublicationGate); legacy=false; }
         }
     }
 
@@ -88,40 +95,4 @@ internal static class FitDiskStorage {
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
 
-    static string Identity(params string[] parts){
-        using var bytes=new MemoryStream();
-        using var writer=new BinaryWriter(bytes,Encoding.UTF8,true);
-        foreach(var part in parts){ArgumentException.ThrowIfNullOrWhiteSpace(part);writer.Write(part);}
-        writer.Flush();
-        return Convert.ToHexString(SHA256.HashData(bytes.GetBuffer().AsSpan(0,(int)bytes.Length)));
-    }
-
-    // The host supplies the active save identity. A previous save's key can never address this partition.
-    internal static string ScopeRoot(string profile,string provider,string save)=>
-        Path.GetFullPath(Path.Combine(profile,"StereoisomerFitCache-"+Identity(provider,save)));
-
-    internal static byte[] ReadScoped(string profile,string provider,string save,string key){
-        var root=ScopeRoot(profile,provider,save);
-        var path=Path.Combine(root,Identity(key)+".fit");
-        return (byte[])Locked(root,MutexName(root,"StereoisomerFit_"),()=>Verified(path)?[32..]);
-    }
-
-    internal static bool WriteScoped(string profile,string provider,string save,string key,byte[] payload,CancellationToken token){
-        ArgumentNullException.ThrowIfNull(payload);
-        if(payload.Length>Limit-32)return false;
-        var root=ScopeRoot(profile,provider,save);
-        var path=Path.Combine(root,Identity(key)+".fit");
-        return (bool)Locked(root,MutexName(root,"StereoisomerFit_"),()=>{
-            token.ThrowIfCancellationRequested();
-            var old=Verified(path);
-            if(old!=null&&old.AsSpan(32).SequenceEqual(payload))return true;
-            var entries=Directory.Exists(root)
-                ?new DirectoryInfo(root).EnumerateFiles("*.fit").Take(MaxEntries+1).ToArray():Array.Empty<FileInfo>();
-            var current=new FileInfo(path);
-            if(entries.Length>MaxEntries||entries.Length==MaxEntries&&!current.Exists||
-                entries.Sum(file=>file.Length)-(current.Exists?current.Length:0)+payload.Length+32>Capacity)return false;
-            Atomic(root,path,stream=>Seal(stream,payload),token,null,null,null,null,null);
-            return true;
-        });
-    }
 }

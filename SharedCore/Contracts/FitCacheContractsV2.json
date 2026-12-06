@@ -1,0 +1,45 @@
+[
+  {
+    "type": "SharedFigureRuntime.Contracts.FitCacheBusyException",
+    "constructors": [
+      "Void .ctor(System.String)"
+    ],
+    "methods": [
+      "System.Nullable`1[System.Int64] get_ObservedEpoch()"
+    ]
+  },
+  {
+    "type": "SharedFigureRuntime.Contracts.FitCacheDatabaseV2",
+    "constructors": [
+      "Void .ctor(System.String)"
+    ],
+    "methods": [
+      "Boolean Write(System.String, System.String, Int32, Int64, Byte[], Byte[], Byte[], System.Threading.CancellationToken, Boolean, Byte[], System.Func`2[System.Byte[],System.Byte[]])",
+      "Boolean WriteGeometryWithHistory(System.String, System.String, Int32, Int64, Byte[], Byte[], Byte[], Byte[], System.Threading.CancellationToken, System.Func`2[System.Byte[],System.Byte[]], Int32 ByRef, Boolean)",
+      "Boolean WriteWithHistory(System.String, System.String, Int32, Int64, Byte[], Byte[], Byte[], Byte[], System.Threading.CancellationToken, Boolean, Byte[], System.Func`2[System.Byte[],System.Byte[]])",
+      "Byte[] Read(System.String, System.String, Int32, Int64)",
+      "Byte[] Read(System.String, System.String, Int32, Int64, Byte[] ByRef)",
+      "Byte[] ReadCurrent(System.String, System.String, Int32, Int64 ByRef, Byte[] ByRef)",
+      "Byte[] ReadCurrentOnWorker(System.String, System.String, Int32, Int64 ByRef, Byte[] ByRef, System.Threading.CancellationToken)",
+      "Byte[] ReadRecent()",
+      "Int64 Clear(System.Threading.CancellationToken)",
+      "Int64 get_Epoch()",
+      "System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.String,System.Byte[]]] Receipts(Int64, System.String, Int32)",
+      "System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Byte[],System.Byte[]]] ReceiptsWithHistory(Int64, System.String, Int32)",
+      "System.IDisposable EnterLoadTransition()",
+      "Int32 ImportBatch(System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`6[System.String,System.String,System.Int32,System.Byte[],System.Byte[],System.Byte[]]], Int64, System.Func`2[System.Byte[],System.Byte[]], System.Threading.CancellationToken)",
+      "Int32 ImportGeometryBatch(System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`6[System.String,System.String,System.Int32,System.Byte[],System.Byte[],System.Byte[]]], Int64, System.Func`2[System.Byte[],System.Byte[]], System.Threading.CancellationToken, Boolean)",
+      "Void MergeRecent(System.Func`2[System.Byte[],System.Byte[]], Int64, System.Threading.CancellationToken)",
+      "Void WriteRecent(Byte[], Int64, System.Threading.CancellationToken, Boolean)"
+    ]
+  },
+  {
+    "type": "SharedFigureRuntime.Contracts.FitPayloadCodecV2",
+    "constructors": [],
+    "methods": [
+      "System.ValueTuple`2[System.Byte[],System.Byte[]] PackGeometry(Byte[], Byte[])",
+      "Byte[] Unpack(Byte[], Byte[])",
+      "System.ValueTuple`2[System.Byte[],System.Byte[]] Pack(Byte[], Byte[])"
+    ]
+  }
+]
