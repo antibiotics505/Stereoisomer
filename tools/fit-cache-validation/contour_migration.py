@@ -37,8 +37,12 @@ def traces(a,arm):
 
 
 def read_fields(path,addr):
-    return tail.rows(path,"""SELECT k,fmt,receipt,h.data FROM fits f
+    key,fmt,receipt,history=tail.rows(path,"""SELECT k,fmt,receipt,h.data FROM fits f
                      JOIN payloads h ON h.id=f.h WHERE f.addr=?""",(addr,))[0]
+    if isinstance(key,int):
+        key,prefix=tail.rows(path,"SELECT k,prefix FROM fit_templates WHERE id=?",(key,))[0]
+        if receipt is not None:receipt=prefix+receipt
+    return key,fmt,receipt,history
 
 
 def prepare(a):
@@ -95,7 +99,7 @@ def rebind(a):
     (a.work/"proof.json").write_text(json.dumps(seeds))
 
 
-def measured(a,arm,seed):
+def measured(a,arm,seed,*,record_history_changes=False,page_policy="warm",reopen_policy=None):
     rfile=Path(seed["runner"])
     if tail.hashfile(rfile)!=seed["runnerSha"]:raise ValueError("Runner changed")
     codec=Codec()
@@ -105,16 +109,19 @@ def measured(a,arm,seed):
         installed_verify.snapshot(tail.dbpath(Path(seed.get("installRoot",a.work/arm/"install"))),db.parent)
         if tail.hashfile(db)!=seed["seedSha"]:raise ValueError("Seed changed")
         save=tmp/"save";shutil.copytree(a.build/"templates"/"v1"/"saves",save)
-        pages=[]
-        for _ in range(5):
-            v=cold_owner.control_pages((install,save),"warm");pages.append(v)
-            if not v['error'] and v['residentAfter']>=v['pages']*.99:break
-        else:raise ValueError(("Warm policy failed",pages))
+        def control(paths,policy):
+            pages=[]
+            for _ in range(5):
+                v=cold_owner.control_pages(paths,policy);pages.append(v)
+                resident=v["residentAfter"]/max(1,v["pages"])
+                if not v["error"] and (resident>=.99 if policy=="warm" else resident<=.01):return pages
+            raise ValueError(("File-page policy failed",policy,pages))
+        pages=control((install,save),page_policy)
         row=cold_owner.invoke(a,rfile,"sheet-real-auto",(install,save),study=True)
         if row["digest"]!=seed["digest"] or any(save.rglob("*.fit")):
             raise ValueError("Wrong presented geometry digest or unfinished legacy retirement")
         pre_count=tail.rows(db,"SELECT count(*) FROM fits")[0][0]
-        hist=row['offeredHistories'];snapshots=set();missing=[]
+        hist=row['offeredHistories'];snapshots=set();missing=[];changed_histories=[]
         present={addr.hex() for addr, in tail.rows(db,
                    "SELECT addr FROM fits WHERE addr IN ("+",".join("?" for _ in seed["known"])+")",
                    tuple(bytes.fromhex(addr) for addr in seed["known"]))}
@@ -125,7 +132,18 @@ def measured(a,arm,seed):
             data=read_fields(db,bytes.fromhex(addr))
             if [data[0].hex(),data[1],data[2].hex()]!=[key,fmt,receipt]:raise ValueError("Slot differs from independent producer")
             if addr in seed['initial']:
-                if data[3].hex()!=seed['initial'][addr]:raise ValueError("Incumbent history replaced")
+                if data[3].hex()!=seed['initial'][addr]:
+                    if not record_history_changes:raise ValueError("Incumbent history replaced")
+                    old=bytes.fromhex(seed['initial'][addr])
+                    submitted=hist.get(addr[2:].upper())
+                    offered=(bytes([len(submitted)])+b"".join(string(e["Shape"])+string(e["OrderedDefs"])
+                             for e in submitted)) if submitted is not None else None
+                    old_history=codec.expand(old);new_history=codec.expand(data[3])
+                    changed_histories.append(dict(address=addr,verifiedKey=key,verifiedFormat=fmt,
+                        verifiedReceiptSHA256=hashlib.sha256(bytes.fromhex(receipt)).hexdigest(),
+                        oldPacket=old.hex(),newPacket=data[3].hex(),oldHistory=old_history.hex(),
+                        newHistory=new_history.hex(),sameDecodedHistory=old_history==new_history,
+                        submittedThisRun=submitted,persistedSubmitted=new_history==offered))
             else:
                 events=hist[addr[2:].upper()]
                 raw=bytes([len(events)])+b"".join(string(e["Shape"])+string(e["OrderedDefs"]) for e in events)
@@ -138,7 +156,14 @@ def measured(a,arm,seed):
         attempts=[]
         for i in range(2):
             fresh=tmp/("check-profile-"+str(i));fresh.mkdir()
-            rr=cold_owner.invoke(a,rfile,"sheet-contact",(install,fresh))
+            cross_pages=control((install,fresh),reopen_policy) if reopen_policy and i==0 else None
+            rr=cold_owner.invoke(a,rfile,"sheet-contact",(install,fresh),study=bool(cross_pages))
+            if cross_pages:
+                active=rr["activeFrames"]
+                cross=dict(pages=cross_pages,owner=rr["raw"]["ownerFrameWorkMs"][:active],study=rr["study"],
+                    first=rr["firstReadyMs"],firstPresent=rr["firstPresentOpportunityMs"],drained=rr["drainedMs"],
+                    rss=rr["peakRssBytes"],hits=rr["diskHits"],solved=rr["solved"],commits=rr["committedThisPhase"],
+                    digest=rr["digest"],q=rr["finalQueue"])
             attempts.append({k:rr[k] for k in ("diskHits","solved","digest","committedThisPhase","Failures")})
             if rr["diskHits"]==96 and rr["solved"]==0:break
         provider_ab.verify_worker(rr,96,96,seed["digest"])
@@ -147,7 +172,7 @@ def measured(a,arm,seed):
             raise ValueError(("Wrong archive or re-open geometry",archive,attempts))
         if sum(x["committedThisPhase"] for x in attempts)!=len(missing):
             raise ValueError(("Reopen commit count differs from observed missing records",missing,attempts))
-        return dict(arm=arm,**{k:row[k] for k in ("envelopeLookupCalls","positiveControl") if k in row},reopenAttempts=attempts,exactReopen=len(attempts)==1,missingBeforeReopen=missing,
+        return dict(arm=arm,**({"firstCrossProfile":cross} if reopen_policy else {}),**({"changedIncumbentHistories":changed_histories} if record_history_changes else {}),**{k:row[k] for k in ("envelopeLookupCalls","positiveControl") if k in row},reopenAttempts=attempts,exactReopen=len(attempts)==1,missingBeforeReopen=missing,
                     actualOverlap=any(overlap),untrackedWrites=row["untrackedSheetWrites"],owner=row["raw"]["ownerFrameWorkMs"][:n],study=df,overlap=overlap,first=row['firstReadyMs'],
                     firstPresent=row['firstPresentOpportunityMs'],allReady=row['allReadyMs'],drained=row['drainedMs'],
                     rss=row['peakRssBytes'],q=row['finalQueue'],backlog=row['raw']['backlog'],

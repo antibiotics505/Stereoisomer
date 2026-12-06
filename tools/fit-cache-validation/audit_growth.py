@@ -8,7 +8,7 @@ from pathlib import Path
 import struct
 import time
 
-from scale_compare import connect
+from scale_compare import connect, logical_rows
 
 
 def audit(path):
@@ -38,7 +38,7 @@ def audit(path):
         if recent is None or hashlib.sha256(recent).digest()!=check:
             raise ValueError('Recent menu snapshot mismatch')
         rows = 0
-        for addr,key,fmt,p,b,h,receipt,stamp in db.execute('SELECT addr,k,fmt,p,b,h,receipt,stamp FROM fits ORDER BY addr'):
+        for addr,key,fmt,p,b,h,receipt,stamp in logical_rows(db):
             auth=hashlib.sha256(struct.pack('<iqBB',fmt,epoch,b is not None,3))
             auth.update(addr)
             auth.update(key)

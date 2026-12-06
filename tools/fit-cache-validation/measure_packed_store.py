@@ -18,8 +18,8 @@ def ledger(path):
         tables={n:dict(pageBytes=size,payloadBytes=data,pageSlack=slack) for n,size,data,slack
                 in db.execute("SELECT name,sum(pgsize),sum(payload),sum(unused) FROM dbstat GROUP BY name")}
         condition="hash=?1"
-        if meta["user_version"] in (3,4):
-            width = 4 if meta["user_version"] == 4 else 8
+        if meta["user_version"] in (3,4,5):
+            width = 4 if meta["user_version"] >= 4 else 8
             condition+=f" AND substr(hash,1,{width})=substr(?1,1,{width})"
         plans=[r[-1] for r in db.execute("EXPLAIN QUERY PLAN SELECT id FROM objects WHERE "+condition,(bytes(32),))]
         if not any("SEARCH" in p for p in plans):
@@ -34,7 +34,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ("source","staging","copy","output"):
         p.add_argument("--"+name,type=Path,required=True)
-    p.add_argument("--layout",choices=("full","prefix","prefix4"),required=True)
+    p.add_argument("--layout",choices=("full","prefix","prefix4","templates"),required=True)
     a=p.parse_args()
     source=a.source.resolve(strict=True)
     target=a.copy.absolute()

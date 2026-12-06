@@ -50,7 +50,8 @@ internal static class InstalledVerify {
     static object Verify(string directory){
         var store=new FitCacheDatabaseV2(directory);
         using var sql=new FitSqlite(Path.Combine(directory,"fits.sqlite3"),false);
-        if(sql.Scalar("PRAGMA application_id")!=0x53464954||sql.Scalar("PRAGMA user_version") is not (1 or 2 or 3 or 4))
+        long schema=sql.Scalar("PRAGMA user_version");
+        if(sql.Scalar("PRAGMA application_id")!=0x53464954||schema is not (1 or 2 or 3 or 4 or 5))
             throw new InvalidDataException("Unrecognized store");
         long epoch=store.Epoch;
         var recent=store.ReadRecent();
@@ -62,7 +63,9 @@ internal static class InstalledVerify {
         using var bodies=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var identities=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var histories=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        using var cursor=sql.Prepare("SELECT addr,k,fmt,receipt IS NOT NULL FROM fits ORDER BY addr");
+        using var cursor=sql.Prepare(schema==5?
+            "SELECT f.addr,CASE WHEN typeof(f.k)='integer' THEN t.k ELSE f.k END,f.fmt,f.receipt IS NOT NULL FROM fits f LEFT JOIN fit_templates t ON f.k=t.id ORDER BY f.addr":
+            "SELECT addr,k,fmt,receipt IS NOT NULL FROM fits ORDER BY addr");
         long rows=0,receipted=0,bareKeys=0,legacyHistory=0,bodyBytes=0,panels=0,sheets=0;
         while(cursor.Next()){
             var address=cursor.Blob(0);

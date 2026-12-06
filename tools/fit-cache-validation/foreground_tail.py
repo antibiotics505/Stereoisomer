@@ -1,5 +1,6 @@
 """End-to-end low-reuse and historical handoffs on a million-outfit changing-history catalogue."""
 import argparse
+from contextlib import closing
 from collections import defaultdict
 from contextlib import nullcontext
 import hashlib
@@ -88,7 +89,7 @@ def dbpath(root):
 
 
 def rows(path,query,args=()):
-    with sqlite3.connect(path.as_uri()+"?mode=ro&immutable=1",uri=True) as conn:
+    with closing(sqlite3.connect(path.as_uri()+"?mode=ro&immutable=1",uri=True)) as conn:
         return conn.execute(query,args).fetchall()
 
 

@@ -5,6 +5,7 @@ internal static class GateChecks {
         var root = Directory.CreateTempSubdirectory("fit-admission-test-");
         try {
             CancelWarmReader(Path.Combine(root.FullName,"warm-reader"));
+            ReceiptSnapshots(Path.Combine(root.FullName,"receipt-plan"));
             LegacyMove(root.FullName);
             CancelBeforeAdmission(Path.Combine(root.FullName,"database"));
         } finally { root.Delete(true); }
@@ -27,7 +28,42 @@ internal static class GateChecks {
             read(database,null,key,5,out _,out _,new CancellationToken(true));
             throw new Exception("Cancelled worker returned an idle-reader hit");
         } catch (OperationCanceledException) { }
-        // The owned timer closes the retained handle before Windows can remove the fixture.
+        WaitForIdle(directory);
+    }
+
+    static void ReceiptSnapshots(string directory) {
+        var reader = new FitCacheDatabaseV2(directory);
+        var writer = new FitCacheDatabaseV2(directory);
+        string key = new('E',64), slot = new('B',64);
+        // One packed auth row has 143 fixed bytes with history and no basis.
+        // Exercise both SHA paths, zero-length opaque metadata and old epoch rejection.
+        foreach (int length in new[] {0,368,369,370,4096}) {
+            byte[] receipt = Enumerable.Range(0,length).Select(i => (byte)i).ToArray();
+            byte[] history = [(byte)(length % 251)];
+            writer.WriteWithHistory(slot,key,713,0,[7],receipt,null,history,default);
+            var row = reader.ReceiptsWithHistory(0,null,1).Single();
+            if (row.Id != slot || !receipt.SequenceEqual(row.Receipt) || !history.SequenceEqual(row.History!))
+                throw new Exception("Borrowed receipt plan returned stale bytes");
+            // An independent SHA encoder also covers 511/512/513 bytes of total input.
+            byte[] header = new byte[14];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(header,713);
+            header[13] = 3;
+            byte[] input = [..header,1,..Convert.FromHexString(slot),..Convert.FromHexString(key),
+                ..System.Security.Cryptography.SHA256.HashData(new byte[]{7}),
+                ..System.Security.Cryptography.SHA256.HashData(history),..receipt];
+            using var sql = new SharedFigureRuntime.FitSqlite(Path.Combine(directory,"fits.sqlite3"),false);
+            using var select = sql.Prepare("SELECT stamp FROM fits");
+            if (!select.Next() || !System.Security.Cryptography.SHA256.HashData(input).SequenceEqual(select.Blob(0)!))
+                throw new Exception("Physical row stamp differs from independent SHA-256");
+        }
+        writer.Clear(default);
+        writer.WriteWithHistory(slot,key,713,1,[8],[2],null,[9],default);
+        if (reader.Receipts(0,null,128).Count != 0 || reader.ReceiptsWithHistory(1,null,128).Single().History is not [9])
+            throw new Exception("Borrowed reader crossed the clear generation");
+        WaitForIdle(directory);
+    }
+
+    static void WaitForIdle(string directory) {
         if (OperatingSystem.IsWindows() && !SpinWait.SpinUntil(
             () => !File.Exists(Path.Combine(directory,"fits.sqlite3-shm")),TimeSpan.FromSeconds(10)))
             throw new Exception("Idle reader did not release its WAL index");
@@ -66,5 +102,6 @@ internal static class GateChecks {
         worker.GetAwaiter().GetResult();
         if (!reached) throw new Exception("Missing prepared transaction");
         if (db.Receipts(0,null,1).Count != 0) throw new Exception("Cancelled receipt became visible");
+        WaitForIdle(directory);
     }
 }

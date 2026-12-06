@@ -92,15 +92,19 @@ def peak(peaks, values):
         peaks[k] = max(peaks.get(k,0), v)
 
 
-def verify_resume_samples(db, samples, geometry, histories, compact_receipt):
+def verify_resume_samples(db, samples, geometry, histories, compact_receipt, templates):
     """Check stored receipt, key, two packet identities and history against every earlier witness."""
     by_body=collections.defaultdict(set)
     for _,rows in geometry:
         for r,ids in rows:
             by_body[r['body']].add(tuple(pair[0] for pair in ids))
+    by_id = {ident:(key,prefix) for key,(ident,prefix) in templates.items()}
     for s in samples:
         slot=b'\x01'+bytes.fromhex(s['slot'])
         record=db.execute('select k,fmt,p,b,receipt,d.data from fits join payloads d on h=d.id where addr=?',(slot,)).fetchone()
+        if record and isinstance(record[0],int):
+            key,prefix=by_id[record[0]]
+            record=(key,*record[1:4],prefix+record[4],record[5])
         fields=(s['shape'],s['defs'],s['target'],s['context'],s['index'],bytes.fromhex(s['signature']))
         recent=s['history']
         history=histories.pack(bytes([len(recent)])+b''.join(string(r['Shape'])+string(r['OrderedDefs']) for r in recent))
@@ -216,7 +220,15 @@ def run(a):
     if tiers[0] < len(groups):
         raise ValueError('First tier must visit all preloaded geometry templates')
     peaks={}
+    stage_peaks={}
     ref_counts=collections.Counter()
+    # The offline writer packs the same known live templates as the provider. Contents
+    # and row stamps remain over original full keys/receipts. Only the capacity fixture
+    # memoizes its stopped catalogue for batch construction.
+    templates={}
+    template_refs=collections.Counter()
+    if db.execute('pragma user_version').fetchone()==(5,):
+        templates={key:(ident,prefix) for ident,key,prefix in db.execute('select id,k,prefix from fit_templates')}
     cached={}
     fit_count=0
     histories_bytes=0
@@ -254,8 +266,10 @@ def run(a):
             or m.get('body_reuse','observed')!=a.body_reuse or m.get('unique_label_suffix',False)!=a.unique_labels
             or m['canonical_quality']!=a.history_quality):
             raise ValueError('Resume needs the same solver templates, names, history stream and encoding')
-        verify_resume_samples(db,previous['samples'],groups,hist,a.compact_receipt)
-        fit_count,receipt_bytes=db.execute('select count(*),sum(length(receipt)) from fits').fetchone()
+        verify_resume_samples(db,previous['samples'],groups,hist,a.compact_receipt,templates)
+        totals=('select count(*),sum(length(f.receipt)+coalesce(length(t.prefix),0)) from fits f left join fit_templates t on t.id=f.k'
+                if templates else 'select count(*),sum(length(receipt)) from fits')
+        fit_count,receipt_bytes=db.execute(totals).fetchone()
         per_cycle=sum(len(rows) for _,rows in groups)
         rounds,remaining=divmod(fit_count,per_cycle)
         completed=rounds*len(groups)
@@ -325,7 +339,13 @@ def run(a):
             receipt_bytes+=len(receipt)
             header=struct.pack('<iqBB',fmt,0,b is not None,3)
             stamp=digest(header+addr+key+ph+bh+hh+receipt)
-            db.execute('insert into fits values(?,?,?,?,?,?,?,?)',(addr,key,fmt,p,b,receipt,stamp,hid))
+            stored_key,stored_receipt=key,receipt
+            selected=templates.get(key)
+            if selected and receipt.startswith(selected[1]):
+                stored_key,prefix=selected
+                stored_receipt=receipt[len(prefix):]
+                template_refs[stored_key]+=1
+            db.execute('insert into fits values(?,?,?,?,?,?,?,?)',(addr,stored_key,fmt,p,b,stored_receipt,stamp,hid))
             ref_counts[p]+=1
             if b is not None:
                 ref_counts[b]+=1
@@ -337,10 +357,15 @@ def run(a):
         if (n+1)%4096==0 or n+1 in tiers:
             db.executemany('update objects set refs=refs+? where id=?',[(v,k) for k,v in ref_counts.items()])
             ref_counts.clear()
+            if template_refs:
+                db.executemany('update fit_templates set refs=refs+? where id=?',[(n,k) for k,n in template_refs.items()])
+                template_refs.clear()
             current=json.dumps(list(recent),separators=(',',':')).encode()
             db.execute('update state set recent=?,recent_hash=? where id=1',(current,digest(current)))
             db.commit()
-            peak(peaks,files(path))
+            physical=files(path)
+            peak(peaks,physical)
+            peak(stage_peaks,physical)
             if a.pause_file and a.pause_file.exists():
                 paused = a.pause_file.with_suffix('.paused')
                 paused.touch()
@@ -362,9 +387,10 @@ def run(a):
                     bytes_per_outfit=allocated/(n+1),bytes_per_fit=allocated/fit_count,unique_geometry_role_bytes=geometry,
                     unique_historical_snapshots=history_count,
                     unique_history_bytes=histories_bytes,receipt_bytes=receipt_bytes,slot_key_stamp_bytes=fit_count*(33+32+32),
-                    peaks_at_commits=dict(peaks),freelist_pages=db.execute('pragma freelist_count').fetchone()[0],
+                    peaks_at_commits=dict(peaks),stage_peaks_at_commits=dict(stage_peaks),freelist_pages=db.execute('pragma freelist_count').fetchone()[0],
                     tables=tables,elapsed_s=time.monotonic()-start,process_started_after_outfits=completed)
         audit.append(record)
+        stage_peaks.clear()
         a.output.write_text(json.dumps(dict(metadata=dict(sqlite=sqlite3.sqlite_version,
                 manifest_sha256=digest(a.manifest.read_bytes()).hex(),source_histories=dict(source_histories),
                 compact_history=a.compact_history,compact_receipt=a.compact_receipt,canonical_quality=a.history_quality,

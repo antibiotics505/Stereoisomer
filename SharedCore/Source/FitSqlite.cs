@@ -8,7 +8,7 @@ namespace SharedFigureRuntime;
 internal sealed class FitSqlite : IDisposable {
     const int Row = 100, Done = 101;
     readonly Native api;
-    IntPtr db, probe;
+    IntPtr db, probe, receiptScan;
     internal int Schema { get; set; }
     internal bool HasMoved() {
         // SQLITE_FCNTL_HAS_MOVED is optional on platform VFS implementations.
@@ -49,9 +49,11 @@ internal sealed class FitSqlite : IDisposable {
 
     internal Command Prepare(string sql) => new(this, sql);
 
-    // Only the exact-key probe is retained. Resetting it drops its read transaction;
-    // this is a prepared plan and page cache, never a cached result or generation.
-    internal Command PrepareProbe(string sql) => new(this,sql,true);
+    // A borrower owns the whole connection. Reset both plans before returning it;
+    // neither a result nor a read transaction is retained between callers.
+    internal enum Plan { Temporary, Geometry, Receipt }
+    internal Command PrepareProbe(string sql) => new(this,sql,Plan.Geometry);
+    internal Command PrepareReceiptScan(string sql) => new(this,sql,Plan.Receipt);
 
     void Check(int status) {
         if (status != 0) {
@@ -64,6 +66,7 @@ internal sealed class FitSqlite : IDisposable {
 
     public void Dispose() {
         if (probe != IntPtr.Zero) { api.FinalizeStatement(probe); probe = IntPtr.Zero; }
+        if (receiptScan != IntPtr.Zero) { api.FinalizeStatement(receiptScan); receiptScan = IntPtr.Zero; }
         if (db != IntPtr.Zero) { api.Close(db); db = IntPtr.Zero; }
     }
 
@@ -71,12 +74,13 @@ internal sealed class FitSqlite : IDisposable {
         readonly FitSqlite owner;
         IntPtr statement;
 
-        internal Command(FitSqlite owner,string sql,bool probe = false) {
+        internal Command(FitSqlite owner,string sql,Plan plan = Plan.Temporary) {
             this.owner = owner;
-            if (probe && owner.probe != IntPtr.Zero) statement = owner.probe;
-            else {
+            statement = plan switch { Plan.Geometry => owner.probe, Plan.Receipt => owner.receiptScan, _ => IntPtr.Zero };
+            if (statement == IntPtr.Zero) {
                 owner.Check(owner.api.Prepare(owner.db,sql,-1,out statement,IntPtr.Zero));
-                if (probe) owner.probe = statement;
+                if (plan == Plan.Geometry) owner.probe = statement;
+                if (plan == Plan.Receipt) owner.receiptScan = statement;
             }
         }
 
@@ -116,7 +120,7 @@ internal sealed class FitSqlite : IDisposable {
 
         public void Dispose() {
             if (statement == IntPtr.Zero) return;
-            if (statement == owner.probe) {
+            if (statement == owner.probe || statement == owner.receiptScan) {
                 owner.api.Reset(statement);
                 owner.api.ClearBindings(statement);
             } else owner.api.FinalizeStatement(statement);

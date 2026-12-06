@@ -146,7 +146,7 @@ public static partial class FitPayloadCodecV2 {
             Packet?[] candidates = [Absolute?.Original,Absolute?.Compact,Residual?.Original,
                 Residual?.Compact,Source?.Original,Source?.Compact,history?.Original,history?.Compact];
             using var find = db.Prepare(db.Schema switch {
-                4 => FindPrefix4,
+                4 or 5 => FindPrefix4,
                 3 => FindPrefix8,
                 _ => FindFull
             });

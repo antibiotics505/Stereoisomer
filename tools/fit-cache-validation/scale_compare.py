@@ -6,6 +6,7 @@ general semantic comparisons of unrelated player installations.
 """
 import argparse
 from array import array
+from collections import Counter
 import hashlib
 from itertools import zip_longest
 import json
@@ -22,9 +23,29 @@ def connect(path):
     if wal.exists() and wal.stat().st_size:
         raise ValueError('Checkpoint and close the capacity fixture first')
     db=sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)
-    if db.execute('pragma application_id').fetchone()!=(0x53464954,) or db.execute('pragma user_version').fetchone() not in ((2,),(3,),(4,)):
-        raise ValueError('Expected capacity schema 2, 3 or 4')
+    if db.execute('pragma application_id').fetchone()!=(0x53464954,) or db.execute('pragma user_version').fetchone() not in ((2,),(3,),(4,),(5,)):
+        raise ValueError('Expected capacity schema 2 through 5')
     return db
+
+
+def logical_rows(db):
+    if db.execute("PRAGMA user_version").fetchone() != (5,):
+        yield from db.execute('SELECT addr,k,fmt,p,b,h,receipt,stamp FROM fits ORDER BY addr')
+        return
+    # Independent reconstruction of opaque bytes and full reference accounting. No production
+    # decoding SQL is used. Only dictionary occurrences are counted, not complete fit bodies.
+    templates = {i:(key,prefix,refs) for i,key,prefix,refs in db.execute('SELECT id,k,prefix,refs FROM fit_templates')}
+    used = Counter()
+    for address,key,fmt,p,b,h,receipt,stamp in db.execute('SELECT addr,k,fmt,p,b,h,receipt,stamp FROM fits ORDER BY addr'):
+        if isinstance(key,int):
+            ident = key
+            key,prefix,_ = templates[ident]
+            used[ident] += 1
+            if receipt is not None:
+                receipt = prefix + receipt
+        yield address,key,fmt,p,b,h,receipt,stamp
+    if len(used) != len(templates) or any(refs != used[i] for i,(_,_,refs) in templates.items()):
+        raise ValueError('Fit template reference count differs from stored edges')
 
 
 def compare(old_path, new_path):
@@ -51,11 +72,10 @@ def compare(old_path, new_path):
             if db.execute('select (select count(*) from objects),(select count(*) from payloads)').fetchone()!=(exact_objects,exact_objects):
                 raise ValueError('Orphaned object or payload')
         ref_tally=array('q',[0])*(maximum+1)
-        rows='select addr,k,fmt,p,b,h,receipt,stamp from fits order by addr'
         logical=hashlib.sha256()
         count=0;sizes=[0,0]
         header={}
-        for a,b in zip_longest(old.execute(rows),new.execute(rows)):
+        for a,b in zip_longest(logical_rows(old),logical_rows(new)):
             if a is None or b is None:raise ValueError('Number of fit records differs')
             if a[:6]!=b[:6]:
                 fields=('address','input key','format','result reference','basis reference','history reference')
