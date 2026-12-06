@@ -1,6 +1,6 @@
 # Contributing and releases
 
-This workflow applies to the public source once a release is available. Before the first release, the public branches contain documentation only.
+This workflow covers public documentation, source snapshots, and release branches. Before the first release, `main` can be documentation-only while `uat` carries a pinned public source candidate.
 
 | Branch | Purpose |
 | --- | --- |
@@ -8,7 +8,11 @@ This workflow applies to the public source once a release is available. Before t
 | `uat` | A specific candidate for acceptance testing. Passing tests on another build does not apply here. |
 | `prod` | Created with the first approved release. Points only to an approved, released commit. |
 
-Use a short-lived `fix/*` or `feature/*` branch and a pull request. Include scope, reproduction or motivation, and evidence from relevant checks. A fix ready for review is not a release. Do not merge a community-reported fix without the maintainer's approval.
+## Short-lived branches and commits
+
+Use `<kind>/<scope>-<summary>` in lowercase kebab-case: `feature/*`, `fix/*`, `perf/*`, `refactor/*`, `docs/*`, or `test/*`. A ticket number is optional when one exists. For example, `perf/apparel-fit-cache-storage`. Use one coherent change per branch and `type(scope): imperative summary` for commits. Include scope, motivation or reproduction, relevant checks, and compatibility effects in the PR.
+
+Branch from `main` for normal changes. During first-release staging, when public source is only on `uat`, branch from an exact pinned UAT commit for isolated implementation or review. Record that base and the owning package. Do not merge the work branch back into `uat` or promote it to `prod`; integrate the reviewed change into the proper source line first, then cut a new acceptance candidate. Coordinate matching branch names and linked test identities for changes spanning both packages. Work branches, including agent-created ones, are subject to the same rules. Do not merge a community-reported fix without the maintainer's approval.
 
 ## Package ownership
 
