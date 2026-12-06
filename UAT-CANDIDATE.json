@@ -1,0 +1,20 @@
+{
+  "channel": "uat",
+  "gameVersion": "1.7",
+  "scope": "source-review-snapshot",
+  "pairReceiptSha256": "9C1C3AA3030A414A15BC3CA43B7D1C9CB93E74EF094A519B37FE3DAA785CF71C",
+  "packages": {
+    "ratkin": {
+      "manifestSha256": "AB04918E4A32DFA2EEEC8985789C1008DD54FCBB44942E0C37864755D43C51B0",
+      "dllSha256": "1C69BEBDE9AA79884F3146F57BF5F4B5F45AF9E302A4B42D65EBBBD94B4DC2B9"
+    },
+    "stereoisomer": {
+      "manifestSha256": "2452A4FCC2A80D47AD6021A582BEC49756A8B4B8B00CB5EDFF25AFA206C14CE2",
+      "dllSha256": "9583BE7770C100625B7F1FF36250C4726096D5B8A8D4C1364F2AE1736564AD75"
+    }
+  },
+  "includes": "project runtime source for this package; locale files or shared contract definitions",
+  "excludes": "game assemblies, mod assets, private build inputs, installable artifacts and QA fixtures",
+  "reproduciblePackageFromThisCheckout": false,
+  "productionRelease": false
+}

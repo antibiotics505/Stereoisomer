@@ -1,0 +1,47 @@
+[
+  {
+    "type": "SharedFigureRuntime.Contracts.ApparelV1",
+    "constructors": [],
+    "methods": [
+      "Int32 Revision()",
+      "System.Nullable`1[System.Double] DeclaredLayer(System.Collections.Generic.IEnumerable`1[System.String])",
+      "System.String SlotFailure(Verse.Pawn, RimWorld.Apparel, System.Collections.Generic.IReadOnlyList`1[RimWorld.Apparel])",
+      "System.ValueTuple`2[UnityEngine.Vector3[],UnityEngine.Vector3[]] FitBaseModel(UnityEngine.Vector3[], UnityEngine.Vector3[], UnityEngine.Bounds, UnityEngine.Bounds, UnityEngine.Bounds, Boolean, Boolean)",
+      "Void Draw(IsoRim.FigureFrame, UnityEngine.Matrix4x4)",
+      "Void Register(Verse.ThingDef, System.Func`1[System.Boolean], System.Func`2[Verse.ThingDef,System.String[]], System.Action`2[IsoRim.FigureFrame,UnityEngine.Matrix4x4])",
+      "Void RegisterSlot(System.String, Boolean, System.Nullable`1[System.Double])"
+    ]
+  },
+  {
+    "type": "SharedFigureRuntime.Contracts.FigureRegistrationV1",
+    "constructors": [],
+    "methods": [
+      "Boolean Owns(Verse.Pawn)",
+      "SharedFigureRuntime.Contracts.FigureRegistrationV1 Register(Verse.ThingDef, System.Func`2[Verse.Pawn,System.Boolean], System.Func`2[Verse.Pawn,IsoRim.FigureMode], System.Action`1[IsoRim.FigureFrame])",
+      "Void Refresh()"
+    ]
+  },
+  {
+    "type": "SharedFigureRuntime.Contracts.FitCacheStorageV1",
+    "constructors": [],
+    "methods": [
+      "Boolean ValidDigest(System.IO.Stream)",
+      "Byte[] Verified(System.String)",
+      "System.IDisposable EnterLoadTransition()",
+      "System.String MutexName(System.String, System.String)",
+      "T Locked[T](System.String, System.String, System.Func`1[T])",
+      "Void Atomic(System.String, System.String, System.Action`1[System.IO.FileStream], System.Threading.CancellationToken, System.Action, System.Action, System.Action, System.Action`1[System.Int64], System.Action)",
+      "Void NoLink(System.String)",
+      "Void Seal(System.IO.Stream, Byte[])"
+    ]
+  },
+  {
+    "type": "SharedFigureRuntime.Contracts.PreviewCaptureV1",
+    "constructors": [
+      "Void .ctor()"
+    ],
+    "methods": [
+      "Boolean TryDraw(Verse.Pawn, System.Func`2[Verse.Pawn,System.Boolean], System.Func`3[System.Collections.Generic.IReadOnlyList`1[Waylith.Rendering.MeshDrawCommand],Waylith.Rendering.DrawPropertyArena,System.Boolean])"
+    ]
+  }
+]

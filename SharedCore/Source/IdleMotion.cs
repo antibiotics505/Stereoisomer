@@ -1,0 +1,54 @@
+namespace SharedFigureRuntime;
+
+// Short breathing-like accents, in game seconds. Randomness is per actor and
+// advances only on scheduling, never once per rendered frame or via global RNG.
+internal sealed class IdleMotion {
+ public float Amount{get;private set;} public float Secondary{get;private set;}
+ public int Pulses{get;private set;}
+ public float Start{get;private set;}=-1; public float Duration{get;private set;}
+ public float Scale{get;private set;} public float Next{get;private set;}
+ public bool Quiet{get;private set;}
+ uint random;bool initialized,seeded,fading;float time,fadeStart;
+ public void Reset(){initialized=false;Start=-1;Amount=Secondary=0;Quiet=false;}
+ float Random01(){random^=random<<13;random^=random>>17;random^=random<<5;return (random>>8)*(1f/16777216f);}
+ static float Smooth(float x){x=Math.Clamp(x,0,1);return x*x*(3-2*x);}
+ public void Sample(float now,bool eligible,bool quiet,int seed){
+  if(!float.IsFinite(now)||!eligible){Reset();return;}
+  if(!seeded){random=unchecked((uint)seed*747796405u+2891336453u);if(random==0)random=1;seeded=true;}
+  if(!initialized||now<time||now-time>.25f){
+   initialized=true;time=now;Start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;Next=now+4.5f+3f*Random01();return;
+  }
+  if(now==time)return;
+  if(!quiet&&Quiet){fadeStart=now;fading=true;Next=float.PositiveInfinity;}
+  if(quiet&&!Quiet)Next=now+4.5f+3f*Random01();
+  Quiet=quiet;
+  if(Start>=0&&now>=Start+Duration){
+   float end=Start+Duration;Start=-1;
+   if(quiet)Next=end+4.5f+3f*Random01();
+  }
+  // Comparable average cadence to DG's ear flick (128 ticks,30% chance),
+  // with a bounded quiet gap and our own smooth one-second spring waveform.
+  if(quiet&&Start<0&&now>=Next){Start=Next;Duration=.90f+.20f*Random01();Scale=.50f+.15f*Random01();fading=false;Pulses++;}
+  float fade=fading?1-Smooth((now-fadeStart)/.12f):quiet?1:0;
+  if(fade==0)Start=-1;
+  float t=Start<0?-1:(now-Start)*(.7f/Duration);
+  Amount=Start<0?0:Clip(t)*Scale*fade;
+  Secondary=Start<0?0:Clip(t-.045f)*Scale*fade;
+  time=now;
+ }
+
+ internal static object Create()=>new IdleMotion();
+ internal static void Reset(object state)=>((IdleMotion)state).Reset();
+ internal static (float,float,int,float,float,float,float,bool) Sample(object state,float now,bool eligible,bool quiet,int seed){
+  var motion=(IdleMotion)state;
+  motion.Sample(now,eligible,quiet,seed);
+  return (motion.Amount,motion.Secondary,motion.Pulses,motion.Start,motion.Duration,motion.Scale,motion.Next,motion.Quiet);
+ }
+ internal static float Clip(float t){
+  if(t<=0||t>=.7f)return 0;
+  ReadOnlySpan<float> times=[0,.10f,.23f,.36f,.50f,.70f];
+  ReadOnlySpan<float> values=[0,-.22f,.10f,-.04f,.015f,0];
+  for(int i=1;i<times.Length;i++)if(t<=times[i]){float a=(t-times[i-1])/(times[i]-times[i-1]);a=a*a*(3-2*a);return values[i-1]+(values[i]-values[i-1])*a;}
+  return 0;
+ }
+}
