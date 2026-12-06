@@ -6,20 +6,24 @@ internal sealed class IdleMotion {
  public float Amount{get;private set;} public float Secondary{get;private set;}
  public int Pulses{get;private set;}
  public float Start{get;private set;}=-1; public float Duration{get;private set;}
- public float Scale{get;private set;} public float Next{get;private set;}
+ public float Scale{get;private set;} public float Next{get;private set;}=float.PositiveInfinity;
  public bool Quiet{get;private set;}
  uint random;bool initialized,seeded,fading;float time,fadeStart;
- public void Reset(){initialized=false;Start=-1;Amount=Secondary=0;Quiet=false;}
+ public void Reset(){initialized=false;Start=-1;Amount=Secondary=0;Quiet=false;Next=float.PositiveInfinity;}
  float Random01(){random^=random<<13;random^=random>>17;random^=random<<5;return (random>>8)*(1f/16777216f);}
  static float Smooth(float x){x=Math.Clamp(x,0,1);return x*x*(3-2*x);}
  public void Sample(float now,bool eligible,bool quiet,int seed){
   if(!float.IsFinite(now)||!eligible){Reset();return;}
   if(!seeded){random=unchecked((uint)seed*747796405u+2891336453u);if(random==0)random=1;seeded=true;}
   if(!initialized||now<time||now-time>.25f){
-   initialized=true;time=now;Start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;Next=now+4.5f+3f*Random01();return;
+   initialized=true;time=now;Start=-1;Amount=Secondary=0;Quiet=quiet;fading=false;Next=quiet?now+4.5f+3f*Random01():float.PositiveInfinity;return;
   }
-  if(now==time)return;
-  if(!quiet&&Quiet){fadeStart=now;fading=true;Next=float.PositiveInfinity;}
+  // The caller may change activity and draw again at the same simulation time.
+  if(now==time&&quiet==Quiet)return;
+  if(!quiet&&Quiet){
+   if(!fading){fadeStart=now;fading=true;}
+   Next=float.PositiveInfinity;
+  }
   if(quiet&&!Quiet)Next=now+4.5f+3f*Random01();
   Quiet=quiet;
   if(Start>=0&&now>=Start+Duration){
