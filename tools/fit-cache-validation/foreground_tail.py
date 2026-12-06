@@ -20,7 +20,7 @@ PINS=("bb484c5c511eb3c5daf34ce7e34e992861171f1e","aad3616c2c5942fbe758f4b494d993
 MEMBERS=("baseline","candidate")
 
 
-def variant(a,raw,name):
+def variant(a,raw,name,*,nonidentity=False):
     """Keep original shared-surface executables intact. Change only generated stimulus and seed order."""
     original=Path(raw["exe"])
     src=original.parents[3]
@@ -37,9 +37,12 @@ def variant(a,raw,name):
     # The corpus factory sets the final topology after creating the fixture Part.
     surface=surface.replace("part.mesh.triangles=faces;", "part.mesh.triangles=faces;part.Topology[0]=faces;")
     manifests=json.loads(a.manifest.read_text())
+    sweep_count=int(manifests["sweepSamplesPerSolver"])
+    if sweep_count<=0: raise ValueError("Positive contour sweep count required")
     unique={}
     for r in manifests["rows"]:
-        if r["format"]==15:unique.setdefault(r["result"],r)
+        if r["format"]==15 and (not nonidentity or r["source"]!=r["result"]):
+            unique.setdefault(r["result"],r)
     pool=list(unique.values())
     if len(pool)<104:raise ValueError("Need at least 104 distinct accepted public solver results")
     targets=[pool[i*(len(pool)-1)//103] for i in range(104)]
@@ -53,13 +56,13 @@ def variant(a,raw,name):
         var callbacks=new bool[n];""")
     change(perf,'for(int i=0;i<n;i++)AutomaticClothingFit59.SetSheet($"cloth{Def(i)}",mesh);','''for(int i=0;i<n;i++){
             int variation=contourIds[offset==0?(evenOnly?2*i:i):96+i],style=variation%3;
-            float width=1f+.07f*variation/2240,depth=1f+.052f*variation/2240;
+            float width=1f+.07f*variation/CONTOUR_COUNT,depth=1f+.052f*variation/CONTOUR_COUNT;
             bodies[i]=Surface(48,25,width,depth,0,-1,variation);
             var garment=Surface(style==0?16:32,style==0?12:style==1?19:24,
                 (style==1?1.04f:1f),(style==0?1f:style==1?1.04f:1.03f),
                 style==0?.006f:style==1?.012f:.013f,style,0);
             AutomaticClothingFit59.SetSheet($"cloth{Def(i)}",garment);
-        }''')
+        }'''.replace('CONTOUR_COUNT',str(sweep_count)))
     change(perf,'new FixtureSelection($"cloth{Def(i)}",body)', 'new FixtureSelection($"cloth{Def(i)}",bodies[i])')
     change(perf,'Fit($"cloth{Def(id)}","shape",body,', 'Fit($"cloth{Def(id)}","shape",bodies[id],')
     change(perf,"int Def(int i)=>offset+(evenOnly?i*2:i);","int Def(int i)=>1000+offset+(evenOnly?i*2:i);")
@@ -69,7 +72,8 @@ def variant(a,raw,name):
         var callbacks=new bool[n];""")
     change(perf,"changed:synchronous?null:", "changed:synchronous||seeding?null:")
     # Directory lifetime is a single priming trial even when the measured install is shared.
-    change(dest/"OwnerLatency.cs",'Path.Combine(Path.GetDirectoryName(install)!,"disposable-prime")',
+    if (dest/"OwnerLatency.cs").exists():
+        change(dest/"OwnerLatency.cs",'Path.Combine(Path.GetDirectoryName(install)!,"disposable-prime")',
            'Path.Combine(Path.GetDirectoryName(saves)!,"disposable-prime")')
     identity.compile_project(a.dotnet,dest/"Runner.csproj")
     return str(dest/original.relative_to(src))

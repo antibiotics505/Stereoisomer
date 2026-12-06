@@ -518,7 +518,7 @@ public sealed class FitCacheDatabaseV2 {
             // Initialization may have completed on a peer between the two header probes.
             if (id == 0) id = db.Scalar("PRAGMA application_id");
             long schema = db.Scalar("PRAGMA user_version");
-            if (id != ApplicationId || schema is not (1 or 2 or 3))
+            if (id != ApplicationId || schema is not (1 or 2 or 3 or 4))
                 throw new IOException("Unrecognized fit database schema");
             db.Schema = (int)schema;
             if (create) {
@@ -681,9 +681,12 @@ public sealed class FitCacheDatabaseV2 {
         const string from = "SELECT o.id,p.data FROM objects o";
         const string lookup = " LEFT JOIN payloads p ON p.id=o.id WHERE o.hash=?1";
         // The exact digest still selects the object when different hashes share a prefix.
-        string query = db.Schema == 3
-            ? from + " INDEXED BY object_prefix" + lookup + " AND substr(o.hash,1,8)=substr(?1,1,8)"
-            : from + lookup;
+        const string bucket = from + " INDEXED BY object_prefix" + lookup;
+        string query = db.Schema switch {
+            4 => bucket + " AND substr(o.hash,1,4)=substr(?1,1,4)",
+            3 => bucket + " AND substr(o.hash,1,8)=substr(?1,1,8)",
+            _ => from + lookup
+        };
         using (var get = db.Prepare(query)) {
             get.Bind(1,hash);
             if (get.Next()) {

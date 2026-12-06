@@ -50,7 +50,7 @@ internal static class InstalledVerify {
     static object Verify(string directory){
         var store=new FitCacheDatabaseV2(directory);
         using var sql=new FitSqlite(Path.Combine(directory,"fits.sqlite3"),false);
-        if(sql.Scalar("PRAGMA application_id")!=0x53464954||sql.Scalar("PRAGMA user_version") is not (1 or 2 or 3))
+        if(sql.Scalar("PRAGMA application_id")!=0x53464954||sql.Scalar("PRAGMA user_version") is not (1 or 2 or 3 or 4))
             throw new InvalidDataException("Unrecognized store");
         long epoch=store.Epoch;
         var recent=store.ReadRecent();

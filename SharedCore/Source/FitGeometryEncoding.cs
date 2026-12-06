@@ -130,16 +130,26 @@ public static partial class FitPayloadCodecV2 {
             return (residual,basis);
         }
 
+        const string ExactHashes = " WHERE hash IN (?1,?2,?3,?4,?5,?6,?7,?8)";
+        const string FindFull = "SELECT hash FROM objects" + ExactHashes;
+        // SQLite expression indexes require the indexed width as a SQL literal.
+        static readonly string FindPrefix4 = MembershipQuery(4);
+        static readonly string FindPrefix8 = MembershipQuery(8);
+        static string MembershipQuery(int width) {
+            var keys = Enumerable.Range(1,8).Select(i => $"substr(?{i},1,{width})");
+            return "SELECT hash FROM objects INDEXED BY object_prefix" + ExactHashes +
+                $" AND substr(hash,1,{width}) IN (" + string.Join(",",keys) + ")";
+        }
+
         internal HashSet<Packet> FindStored(FitSqlite db,Versions? history) {
             var stored = new HashSet<Packet>();
             Packet?[] candidates = [Absolute?.Original,Absolute?.Compact,Residual?.Original,
                 Residual?.Compact,Source?.Original,Source?.Compact,history?.Original,history?.Compact];
-            const string exact = " WHERE hash IN (?1,?2,?3,?4,?5,?6,?7,?8)";
-            const string prefixes = " AND substr(hash,1,8) IN (substr(?1,1,8),substr(?2,1,8)," +
-                "substr(?3,1,8),substr(?4,1,8),substr(?5,1,8),substr(?6,1,8),substr(?7,1,8),substr(?8,1,8))";
-            using var find = db.Prepare(db.Schema == 3
-                ? "SELECT hash FROM objects INDEXED BY object_prefix" + exact + prefixes
-                : "SELECT hash FROM objects" + exact);
+            using var find = db.Prepare(db.Schema switch {
+                4 => FindPrefix4,
+                3 => FindPrefix8,
+                _ => FindFull
+            });
             for (int i = 0; i < candidates.Length; i++) find.Bind(i+1,candidates[i]?.Hash);
             while (find.Next()) {
                 var hash = find.Blob(0);

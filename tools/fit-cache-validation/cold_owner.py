@@ -257,7 +257,7 @@ def stage(a,bins,name,scenario,prime,policy,trial,order):
         if any(abs(e-b-v)>1e-7 for (b,e,*_),v in zip(active,fs)):raise ValueError("Frame windows no longer match owner work")
         segments=s["archiveSegments"]
         overlap=[sum(max(0,min(e,y)-max(b,x)) for x,y,*_ in segments) for b,e,*_ in active]
-        if narchive and not sum(overlap):raise ValueError("Archive did not actually overlap owner work")
+        if narchive and not sum(overlap) and not getattr(a,"record_no_overlap",False):raise ValueError("Archive did not actually overlap owner work")
     retained={k:row[k] for k in ("digest","firstReadyMs","firstPresentOpportunityMs","firstFrame","activeFrames","allReadyMs","drainedMs",
         "peakRssBytes","allocatedBytes","diskHits","solved","ramHits","peakUnadmitted","peakInProgress","afterOfferQueue","finalQueue","untrackedSheetWrites",
         "Failures")}

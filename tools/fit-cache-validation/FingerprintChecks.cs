@@ -46,7 +46,18 @@ internal static class FingerprintChecks {
             var p=Sample(13,3);change(p);
             if(!different.Add(Check(p)))throw new Exception("Changed mesh was not distinguished");
         }
-        Console.WriteLine(JsonSerializer.Serialize(new{exact=count,distinctChanges=changes.Length,packed=Current.UsedPacked}));
+        // A large vector span with tiny topology distinguishes a full-wire buffer
+        // from the live-index list required by the host API. Time is diagnostic only.
+        var large=Sample(131072,7);
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        var old=Prior.Fingerprint(large);
+        long originalBytes=GC.GetAllocatedBytesForCurrentThread()-before;
+        before=GC.GetAllocatedBytesForCurrentThread();
+        var current=Current.Fingerprint(large);
+        long candidateBytes=GC.GetAllocatedBytesForCurrentThread()-before;
+        if(old!=current)throw new Exception("Large mesh identity changed");
+        Console.WriteLine(JsonSerializer.Serialize(new{exact=count,distinctChanges=changes.Length,packed=Current.UsedPacked,
+            largeSpan=new{vertices=large.basis.Length,inputVectorBytes=24L*large.basis.Length,originalBytes,candidateBytes}}));
         return 0;
     }
 }

@@ -22,8 +22,8 @@ def connect(path):
     if wal.exists() and wal.stat().st_size:
         raise ValueError('Checkpoint and close the capacity fixture first')
     db=sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)
-    if db.execute('pragma application_id').fetchone()!=(0x53464954,) or db.execute('pragma user_version').fetchone() not in ((2,),(3,)):
-        raise ValueError('Expected capacity schema 2 or 3')
+    if db.execute('pragma application_id').fetchone()!=(0x53464954,) or db.execute('pragma user_version').fetchone() not in ((2,),(3,),(4,)):
+        raise ValueError('Expected capacity schema 2, 3 or 4')
     return db
 
 

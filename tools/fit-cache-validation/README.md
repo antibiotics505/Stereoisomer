@@ -162,3 +162,26 @@ For the installation-space ledger, million-outfit expansion, Windows cohort insp
 For the paired receipt layout, old-caller rollback, verified high- and low-reuse fixtures, and end-to-end first delivery on million-outfit stores, see [METADATA.md](METADATA.md).
 
 The [foreground handoff protocol](FOREGROUND_TAIL.md) reproduces the million-outfit, changing-history provider comparison in fresh processes, with both execution orders, file-page residency controls, distinct solved garments and automatic import. The [stopped-store maintenance guide](../fit-cache-maintenance/README.md) covers optional packing and the reversible prefix index. Use `history_blocks.py --help` for the separate history grouping experiment. Its files are research outputs and cannot be opened by the game.
+
+## Apparel integration UAT
+
+The cache port is based on Stereoisomer `00096011a00ba23bb57d876812c9c96cce39c1aa` and provider `5126839fd92cb984569fc9a7d41723572f21e9ce`. For a cache-only comparison, the intermediate port commits are `756257cd4884f773794bf51d49e8658726d3c7a6` and `bda3249efd6f4c6be6aa9fc55d3bed89a9ed28ed`. The unchanged UAT stores per-fit files under the player's save-data root. Automatic import exists only on the port and later. Use the same player directory in legacy cross-save trials.
+
+- [Low-reuse foreground and allocation controls](ALLOCATION_HANDOFF.md)
+- [Concurrent import, owner waits and positive controls](IMPORT_WAITS.md)
+- [Stopped-store index, rollback and changing-history writes](../fit-cache-maintenance/README.md)
+
+The presentation driver includes a real UAT slot-chronology comparison with inverse controls. Run from the common parent of the two checkouts:
+
+~~~sh
+python3 core/tools/fit-cache-validation/presentation.py --core core --caller caller --uat --dotnet dotnet --output presentation.json
+~~~
+
+For the historical pre-fix visual control, a fresh clone may lack the original feature history after the rebase. Fetch the source tips by SHA once in that case:
+
+~~~sh
+git -C core fetch origin 8c81391c6b752acd5218503ea6b3ccd4cc75ac2a
+git -C caller fetch origin 1bef4d63f52ecd6ed9534f2047a4eb0bdb08f8f7
+~~~
+
+Check the paired package's startup contract against both public baselines with `python3 core/tools/fit-cache-validation/package_pair.py --core core --caller caller --output startup-pair.json`. The former core has the cache methods but predates the UAT wear chronology used by the rebased caller.

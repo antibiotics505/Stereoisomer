@@ -18,10 +18,10 @@ import provider_ab
 
 def traces(a,arm):
     builds=json.loads((a.build/"build/binaries.json").read_text())
-    if tuple(builds["baseline"])!=tail.PINS:raise ValueError("Unexpected pinned baseline")
+    if tuple(builds["baseline"])!=tuple(a.baseline_refs):raise ValueError("Unexpected pinned baseline")
     provider=Path(builds["variants"][arm]["provider"]["exe"])
     full=a.build/"build"/arm/"full-migration"/provider.relative_to(provider.parents[3])
-    exe=Path(tail.variant(a,{"exe":str(full)},arm))
+    exe=Path(tail.variant(a,{"exe":str(full)},arm,nonidentity=a.nonidentity_contours))
     src=exe.parents[3]
     frame=src/"FramePerf.cs"
     change=provider_ab.change
@@ -147,7 +147,7 @@ def measured(a,arm,seed):
             raise ValueError(("Wrong archive or re-open geometry",archive,attempts))
         if sum(x["committedThisPhase"] for x in attempts)!=len(missing):
             raise ValueError(("Reopen commit count differs from observed missing records",missing,attempts))
-        return dict(arm=arm,reopenAttempts=attempts,exactReopen=len(attempts)==1,missingBeforeReopen=missing,
+        return dict(arm=arm,**{k:row[k] for k in ("envelopeLookupCalls","positiveControl") if k in row},reopenAttempts=attempts,exactReopen=len(attempts)==1,missingBeforeReopen=missing,
                     actualOverlap=any(overlap),untrackedWrites=row["untrackedSheetWrites"],owner=row["raw"]["ownerFrameWorkMs"][:n],study=df,overlap=overlap,first=row['firstReadyMs'],
                     firstPresent=row['firstPresentOpportunityMs'],allReady=row['allReadyMs'],drained=row['drainedMs'],
                     rss=row['peakRssBytes'],q=row['finalQueue'],backlog=row['raw']['backlog'],
@@ -162,6 +162,9 @@ def main():
     for name in ("build","work","previous","candidate","manifest","output"):p.add_argument("--"+name,type=Path,required=True)
     p.add_argument("--dotnet",default="dotnet");p.add_argument("--prepare",action="store_true")
     p.add_argument("--repeats",type=int,default=2)
+    p.add_argument("--probe-waits",action="store_true",help="Build separate diagnostic programs and sample owner waits; use normal runs for tail comparisons")
+    p.add_argument("--nonidentity-contours",action="store_true",help="Select only nonidentity solved contour targets")
+    p.add_argument("--baseline-refs",nargs=2,default=tail.PINS,metavar=("CORE","CALLER"))
     p.add_argument("--retest-seed",type=Path,help="Build a fresh candidate and clone the earlier verified 48-hit closed seeds for mixed migration trials")
     a=p.parse_args();a.work=a.work.resolve();a.build=a.build.resolve();a.rows,a.vertices,a.period_ms,a.burst=96,256,8,4;a.archive_rows,a.archive_vertices=256,1024
     if a.retest_seed:
@@ -169,11 +172,20 @@ def main():
         return rebind(a)
     if a.prepare:return prepare(a)
     seeds=json.loads((a.work/"proof.json").read_text());runs=[]
+    if a.probe_waits:
+        from migration_waits import instrument
+        os.environ['FIT_WAIT_PROBE']='1'
+        traced=tempfile.TemporaryDirectory(prefix='trace-',dir=a.work)
+        for arm,seed in seeds.items():
+            if tail.hashfile(Path(seed["runner"]))!=seed["runnerSha"]:raise ValueError("Original runner changed")
+            dest=Path(traced.name)/arm
+            exe=instrument(a,seed["runner"],dest)
+            seed.update(runner=exe,runnerSha=tail.hashfile(Path(exe)))
     for i in range(a.repeats):
         for order,members in (("AB",tail.MEMBERS),("BA",tail.MEMBERS[::-1])):
             for arm in members:
                 row=measured(a,arm,seeds[arm]);row.update(order=order,trial=i+1);runs.append(row)
-                report=dict(baseline=tail.PINS,source={k:{f:v[f] for f in ('producerSha','runnerSha','sourceSha','seedSha','seedSize','background','digest','schema') if f in v} for k,v in seeds.items()},
+                report=dict(baseline=a.baseline_refs,probe=a.probe_waits,source={k:{f:v[f] for f in ('producerSha','runnerSha','sourceSha','seedSha','seedSize','background','digest','schema') if f in v} for k,v in seeds.items()},
                             runs=runs,failedMix=sum(not r['expectedMix'] for r in runs),
                             failedOverlap=sum(not r["actualOverlap"] for r in runs),
                             failedReopen=sum(not r["exactReopen"] for r in runs),

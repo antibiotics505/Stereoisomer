@@ -15,7 +15,7 @@ def allocated(path):
 def check_store(db):
     app = db.execute("PRAGMA application_id").fetchone()[0]
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if app != 0x53464954 or version not in (1, 2, 3):
+    if app != 0x53464954 or version not in (1, 2, 3, 4):
         raise ValueError("Unknown fit-cache application or schema")
     if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
         raise ValueError("SQLite quick_check failed")
@@ -25,13 +25,13 @@ def check_store(db):
 def convert(db, current, layout):
     if layout=="keep":
         return current
-    target = 3 if layout=="prefix" else 2
+    target = {"full": 2, "prefix": 3, "prefix4": 4}[layout]
     if current==target:
         return current
     if current==1:
         raise ValueError("Open this schema-1 cache with its normal writer to upgrade before changing the index")
     tables = {"state", "objects", "payloads", "fits"}
-    allowed = tables | ({"object_prefix","object_hash_insert","object_hash_update"} if current==3 else set())
+    allowed = tables | ({"object_prefix","object_hash_insert","object_hash_update"} if current>=3 else set())
     found = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'")}
     cols = [r[1:6] for r in db.execute("PRAGMA table_info(objects)")]
     if found!=allowed or cols!=[("id","INTEGER",0,None,1),("hash","BLOB",1,None,0),("refs","INTEGER",1,None,0)]:
@@ -46,16 +46,22 @@ def convert(db, current, layout):
     constraint = " UNIQUE" if target==2 else ""
     db.execute("BEGIN EXCLUSIVE")
     try:
-        db.execute(f"CREATE TABLE new_objects(id INTEGER PRIMARY KEY,hash BLOB NOT NULL{constraint},refs INTEGER NOT NULL)")
-        db.execute("INSERT INTO new_objects SELECT id,hash,refs FROM objects ORDER BY id")
-        db.execute("DROP TABLE objects")
-        db.execute("ALTER TABLE new_objects RENAME TO objects")
-        if target==3:
-            db.execute("CREATE INDEX object_prefix ON objects(substr(hash,1,8))")
+        if current >= 3 and target >= 3:
+            db.execute("DROP TRIGGER object_hash_update")
+            db.execute("DROP TRIGGER object_hash_insert")
+            db.execute("DROP INDEX object_prefix")
+        else:
+            db.execute(f"CREATE TABLE new_objects(id INTEGER PRIMARY KEY,hash BLOB NOT NULL{constraint},refs INTEGER NOT NULL)")
+            db.execute("INSERT INTO new_objects SELECT id,hash,refs FROM objects ORDER BY id")
+            db.execute("DROP TABLE objects")
+            db.execute("ALTER TABLE new_objects RENAME TO objects")
+        if target >= 3:
+            width = 4 if target == 4 else 8
+            db.execute(f"CREATE INDEX object_prefix ON objects(substr(hash,1,{width}))")
             for event, name, exclude in (("INSERT","insert",""), ("UPDATE OF hash","update","AND id!=OLD.id")):
                 db.execute(f"""CREATE TRIGGER object_hash_{name} BEFORE {event} ON objects
                     WHEN EXISTS (SELECT 1 FROM objects INDEXED BY object_prefix
-                        WHERE substr(hash,1,8)=substr(NEW.hash,1,8) AND hash=NEW.hash {exclude})
+                        WHERE substr(hash,1,{width})=substr(NEW.hash,1,{width}) AND hash=NEW.hash {exclude})
                     BEGIN SELECT RAISE(ABORT,'duplicate fit object digest'); END""")
         db.execute(f"PRAGMA user_version={target}")
         db.execute("COMMIT")
@@ -113,7 +119,7 @@ def compact(path,layout="keep"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
-    parser.add_argument("--layout", choices=("keep","prefix","full"), default="keep",
-                        help="prefix opts into schema 3; full restores schema 2 for older binaries")
+    parser.add_argument("--layout", choices=("keep","prefix","prefix4","full"), default="keep",
+                        help="prefix uses 8-byte keys (schema 3); prefix4 uses 4-byte keys (schema 4); full restores schema 2")
     args = parser.parse_args()
     print(json.dumps(compact(args.database,args.layout), indent=2))

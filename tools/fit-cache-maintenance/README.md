@@ -30,3 +30,26 @@ python core/tools/fit-cache-validation/compact_store_checks.py \
 python compact_store.py "/path/to/mod/ClothingFitCache59/fits.sqlite3" --layout prefix
 python compact_store.py "/path/to/mod/ClothingFitCache59/fits.sqlite3" --layout full
 ```
+
+## Four-byte index
+
+With the game stopped, choose `--layout prefix4` for schema 4. This uses a four-byte membership index; every object and every successful lookup still retains and compares its full 32-byte digest. The same-prefix objects share an index bucket and SQLite compares each candidate, including when enforcing uniqueness in the insert/update triggers. For uniformly distributed digests, an unrelated object matches a given four-byte prefix with probability 1/2³². Greater object counts, or concentrated prefixes, increase these comparisons. There is no limit on the number of objects. Existing installations keep their current layout until explicitly converted. Before using an older core, select `--layout prefix` if that core supports schema 3, or `--layout full` for schema 2. Index switches use an exclusive transaction with a restartable VACUUM after commit.
+
+To reproduce the history comparison from paired public checkouts, create a stopped changing-history store using the complete-outfit corpus and `outfit_scale.py` in the validation guide. Set `SOURCE` to its database. To measure independent low-reuse input instead, select the candidate-direct database produced by the contour sweep. A four-byte vs eight-byte physical comparison starts from two byte-identical copies of this source on the same test volume.
+
+~~~sh
+T=core/tools/fit-cache-validation
+M=core/tools/fit-cache-maintenance
+mkdir -p "$W/4/ClothingFitCache59" "$W/8/ClothingFitCache59"
+cp "$SOURCE" "$W/4/ClothingFitCache59/fits.sqlite3"
+cp "$SOURCE" "$W/8/ClothingFitCache59/fits.sqlite3"
+python3 "$M/compact_store.py" "$W/4/ClothingFitCache59/fits.sqlite3" --layout prefix4
+python3 "$M/compact_store.py" "$W/8/ClothingFitCache59/fits.sqlite3" --layout prefix
+python3 "$T/scale_compare.py" --old "$SOURCE" --new "$W/4/ClothingFitCache59/fits.sqlite3" --output "$W/compared.json"
+python3 "$T/prefix_layout_checks.py" --core core --caller caller --width 4 --output "$W/index-controls.json"
+python3 "$T/history_mutations.py" --source "$SOURCE" --work "$W/mutations" --count 8192 --output "$W/writes.json"
+~~~
+
+The last command creates standalone history directories and tests live commits, exact duplicates, shared references, replacements that reclaim members and transaction rollback. It interleaves both execution orders three times. Each operation runs with FULL WAL synchronization and each new save reopens every current binding. Original packet digests and bytes must be recovered exactly. The group codec tests 16-member blocks from the earlier offline experiment; it is separate from the game database. Its selective reconstruction of old Brotli streams depends on byte-for-byte encoder compatibility.
+
+For an extended live-insertion capacity study, begin with a stopped, packed schema-4 copy and its matching outfile from `outfit_scale.py`. Resume the changing-history generator in separate processes through each requested tier with `--resume` and the identical seed/encoding parameters. The resumed writer leaves ordinary B-tree splits in place. Run `outfit_scale_verify.py` with the tier's report on each closed database. `audit_growth.py --store "$DB" --output audit.json` streams the resulting dense-ID test fixture and checks every packet checksum, every receipt's authenticated row, the menu digest and every reference count. It needs one catalogue in memory and no second database copy.
