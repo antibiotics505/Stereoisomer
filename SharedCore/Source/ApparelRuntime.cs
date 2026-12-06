@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using IsoRim;
 using RimWorld;
@@ -14,18 +15,36 @@ internal static class ApparelRuntime {
 
     static readonly ConcurrentDictionary<string,Slot> slots=new(StringComparer.Ordinal);
     static readonly ConcurrentDictionary<ThingDef,Profile> profiles=new(ReferenceEqualityComparer.Instance);
-    static Dictionary<BodyDef,ThingDef[]> racesByBody;
+    sealed class WearOrder {
+        // Keep removed clothing from retaining a position. IDs support legacy
+        // loads until a truly new native Wear event establishes the order.
+        internal readonly ConditionalWeakTable<Apparel,Entry> Entries=new();
+        internal long Next;
+    }
+    sealed record Entry(long Serial);
+    static readonly ConditionalWeakTable<Pawn,WearOrder> chronology=new();
     static int revision;
+    const string Conflict="exclusive-slot-conflict";
 
     static ApparelRuntime()=>LongEventHandler.ExecuteWhenFinished(Install);
     static void Install(){
-        racesByBody=DefDatabase<ThingDef>.AllDefsListForReading
-            .Where(def=>def.category==ThingCategory.Pawn&&def.race?.body!=null).GroupBy(def=>def.race.body)
-            .ToDictionary(group=>group.Key,group=>group.ToArray());
-        var method=AccessTools.Method(typeof(ApparelUtility),nameof(ApparelUtility.CanWearTogether),
-            new[]{typeof(ThingDef),typeof(ThingDef),typeof(BodyDef)});
-        new Harmony("sharedfigure.runtime.apparel").Patch(method,
-            postfix:new HarmonyMethod(typeof(ApparelRuntime),nameof(DeclaredWearTogether)));
+        var wear=AccessTools.Method(typeof(Pawn_ApparelTracker),nameof(Pawn_ApparelTracker.Wear),
+            new[]{typeof(Apparel),typeof(bool),typeof(bool)});
+        new Harmony("sharedfigure.runtime.apparel").Patch(wear,
+            prefix:new HarmonyMethod(typeof(ApparelRuntime),nameof(BeforeWear)),
+            postfix:new HarmonyMethod(typeof(ApparelRuntime),nameof(AfterWear)));
+    }
+
+    static void BeforeWear(Pawn_ApparelTracker __instance,Apparel __0,out bool __state)=>
+        __state=__instance.WornApparel.Contains(__0);
+
+    static void AfterWear(Pawn_ApparelTracker __instance,Apparel __0,bool __state){
+        if(__state||__0.Wearer is not {} pawn||!__instance.WornApparel.Contains(__0))return;
+        var order=chronology.GetOrCreateValue(pawn);
+        lock(order){
+            order.Entries.Remove(__0);
+            order.Entries.Add(__0,new Entry(++order.Next));
+        }
     }
 
     internal static void RegisterSlot(string id,bool exclusive,double? layer){
@@ -36,6 +55,7 @@ internal static class ApparelRuntime {
     }
 
     internal static int Revision()=>Volatile.Read(ref revision);
+    internal static long WearRevision(Pawn pawn)=>pawn!=null&&chronology.TryGetValue(pawn,out var order)?Interlocked.Read(ref order.Next):0;
 
     internal static double? DeclaredLayer(IEnumerable<string> ids){
         double? best=null;
@@ -55,32 +75,37 @@ internal static class ApparelRuntime {
             throw new InvalidOperationException("An apparel provider already owns "+race.defName);
     }
 
-    static bool Conflicts(string[] first,string[] second){
-        if(first==null||second==null)return false;
-        foreach(var id in first)
-            if(slots.GetValueOrDefault(id)?.Exclusive==true&&Array.IndexOf(second,id)>=0)return true;
-        return false;
+    internal static IReadOnlyDictionary<Apparel,string> ResolveSlots(Pawn pawn,IReadOnlyList<Apparel> worn){
+        var rejected=new Dictionary<Apparel,string>(ReferenceEqualityComparer.Instance);
+        if(pawn?.def==null||!profiles.TryGetValue(pawn.def,out var profile)||!profile.Enabled())return rejected;
+
+        var order=chronology.GetOrCreateValue(pawn);
+        var candidates=new List<(Apparel Item,string[] Slots,long Serial)>();
+        lock(order){
+            foreach(var item in worn){
+                var ids=profile.Describe(item.def)?.Distinct(StringComparer.Ordinal).ToArray();
+                if(ids==null||ids.Length==0)continue;
+                if(ids.Any(id=>string.IsNullOrWhiteSpace(id)||!slots.ContainsKey(id))){
+                    rejected[item]="unregistered-occupied-slot";
+                    continue;
+                }
+                long serial=order.Entries.TryGetValue(item,out var entry)?entry.Serial:long.MinValue;
+                candidates.Add((item,ids,serial));
+            }
+        }
+
+        var occupied=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var item in candidates.OrderByDescending(entry=>entry.Slots.Length)
+            .ThenBy(entry=>entry.Serial).ThenBy(entry=>entry.Item.thingIDNumber)){
+            var exclusive=item.Slots.Where(id=>slots[id].Exclusive).ToArray();
+            if(exclusive.Any(occupied.Contains))rejected[item.Item]=Conflict;
+            else occupied.UnionWith(exclusive);
+        }
+        return rejected;
     }
 
-    static void DeclaredWearTogether(ThingDef __0,ThingDef __1,BodyDef __2,ref bool __result){
-        if(!__result||__2==null||!racesByBody.TryGetValue(__2,out var races))return;
-        // The native method sees only the body. Veto only when every race that uses it agrees.
-        foreach(var race in races)
-            if(!profiles.TryGetValue(race,out var profile)||!profile.Enabled()||
-                !Conflicts(profile.Describe(__0),profile.Describe(__1)))return;
-        __result=false;
-    }
-
-    internal static string SlotFailure(Pawn pawn,Apparel item,IReadOnlyList<Apparel> worn){
-        if(pawn?.def==null||!profiles.TryGetValue(pawn.def,out var profile)||!profile.Enabled())return null;
-        var declaration=profile.Describe(item.def);
-        if(declaration==null)return null;
-        foreach(var id in declaration)
-            if(!slots.ContainsKey(id))return "unregistered-occupied-slot";
-        foreach(var other in worn)
-            if(other!=item&&Conflicts(declaration,profile.Describe(other.def)))return "exclusive-slot-conflict";
-        return null;
-    }
+    internal static string SlotFailure(Pawn pawn,Apparel item,IReadOnlyList<Apparel> worn)=>
+        ResolveSlots(pawn,worn).GetValueOrDefault(item);
 
     internal static void Draw(FigureFrame frame,Matrix4x4 root){
         if(frame.Pawn?.def is {} race&&profiles.TryGetValue(race,out var profile)&&profile.Enabled())

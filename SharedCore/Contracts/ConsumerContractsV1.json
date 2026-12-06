@@ -4,6 +4,8 @@
     "constructors": [],
     "methods": [
       "Int32 Revision()",
+      "Int64 WearRevision(Verse.Pawn)",
+      "System.Collections.Generic.IReadOnlyDictionary`2[RimWorld.Apparel,System.String] ResolveSlots(Verse.Pawn, System.Collections.Generic.IReadOnlyList`1[RimWorld.Apparel])",
       "System.Nullable`1[System.Double] DeclaredLayer(System.Collections.Generic.IEnumerable`1[System.String])",
       "System.String SlotFailure(Verse.Pawn, RimWorld.Apparel, System.Collections.Generic.IReadOnlyList`1[RimWorld.Apparel])",
       "System.ValueTuple`2[UnityEngine.Vector3[],UnityEngine.Vector3[]] FitBaseModel(UnityEngine.Vector3[], UnityEngine.Vector3[], UnityEngine.Bounds, UnityEngine.Bounds, UnityEngine.Bounds, Boolean, Boolean)",

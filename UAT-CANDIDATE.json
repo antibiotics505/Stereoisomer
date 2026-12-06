@@ -2,19 +2,20 @@
   "channel": "uat",
   "gameVersion": "1.7",
   "scope": "source-review-snapshot",
-  "pairReceiptSha256": "9C1C3AA3030A414A15BC3CA43B7D1C9CB93E74EF094A519B37FE3DAA785CF71C",
+  "pairReceiptSha256": "868516809E999B24D7E0A56E6FABCAB1EAA9C578227B35BDAFD5FBB9D85DF0D6",
   "packages": {
     "ratkin": {
-      "manifestSha256": "AB04918E4A32DFA2EEEC8985789C1008DD54FCBB44942E0C37864755D43C51B0",
-      "dllSha256": "1C69BEBDE9AA79884F3146F57BF5F4B5F45AF9E302A4B42D65EBBBD94B4DC2B9"
+      "manifestSha256": "C4D0AFBF50E9D458E85C9EB03F8F112A3CC2885E0C8F14EEBF1D0E448A87CCF5",
+      "dllSha256": "41A00C81D2B1A4147DE42C57F4A529BE2E6EFF2122CA4EA622BE3D9B1F1FD377"
     },
     "stereoisomer": {
-      "manifestSha256": "2452A4FCC2A80D47AD6021A582BEC49756A8B4B8B00CB5EDFF25AFA206C14CE2",
-      "dllSha256": "9583BE7770C100625B7F1FF36250C4726096D5B8A8D4C1364F2AE1736564AD75"
+      "manifestSha256": "9D4FD992CB3C3460E52EF7D3AA4C516B6B878AFFBE64710E092ADC9B9CBD3977",
+      "dllSha256": "FF6CF8DCFAFA01ADEAC319B7DCAB9EC99667A37529DECA8A53C9C7FD39398D24"
     }
   },
-  "includes": "project runtime source for this package; locale files or shared contract definitions",
-  "excludes": "game assemblies, mod assets, private build inputs, installable artifacts and QA fixtures",
+  "includes": "Project runtime source for this package and shared contract definitions where applicable.",
+  "excludes": "Game assemblies, mod assets, private build inputs, installable artifacts and QA fixtures.",
   "reproduciblePackageFromThisCheckout": false,
-  "productionRelease": false
+  "productionRelease": false,
+  "validation": "Seven integrated Windows runtime checks passed; independent visual acceptance pending."
 }

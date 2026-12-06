@@ -27,6 +27,7 @@ public static class ApparelV1 {
         ApparelRuntime.RegisterSlot(id,exclusive,layer);
 
     public static int Revision() => ApparelRuntime.Revision();
+    public static long WearRevision(Pawn pawn) => ApparelRuntime.WearRevision(pawn);
 
     public static double? DeclaredLayer(IEnumerable<string> ids) => ApparelRuntime.DeclaredLayer(ids);
 
@@ -35,6 +36,9 @@ public static class ApparelV1 {
         ApparelRuntime.Register(race,enabled,describe,draw);
 
     public static void Draw(FigureFrame frame,Matrix4x4 root) => ApparelRuntime.Draw(frame,root);
+
+    public static IReadOnlyDictionary<Apparel,string> ResolveSlots(Pawn pawn,IReadOnlyList<Apparel> worn) =>
+        ApparelRuntime.ResolveSlots(pawn,worn);
 
     public static string SlotFailure(Pawn pawn,Apparel item,IReadOnlyList<Apparel> worn) =>
         ApparelRuntime.SlotFailure(pawn,item,worn);
