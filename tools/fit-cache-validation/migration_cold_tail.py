@@ -1,4 +1,4 @@
-"""Cold-page migration contrasts on one frozen provider/seed; attribute slow owner intervals and worker IO."""
+"""File-page-controlled migration contrasts on one frozen provider/seed; attribute slow owner intervals and worker IO."""
 import argparse
 import json
 import os
@@ -35,19 +35,20 @@ def main():
     for k in ('catalog','build','work','output'):p.add_argument('--'+k,type=Path,required=True)
     p.add_argument('--arm',default='V4');p.add_argument('--dotnet',default='dotnet')
     p.add_argument('--prepare',action='store_true');p.add_argument('--repeats',type=int,default=2)
+    p.add_argument('--pages',choices=('warm','evict'),default='evict',help='Verified Linux file-page state before the initial and first cross-profile process')
     p.add_argument('--contrast',choices=('priming','visible','transaction'),default='visible')
     a=p.parse_args();a.work=a.work.resolve();a.work.mkdir(exist_ok=True,parents=True)
     a.build=a.build.resolve();a.rows,a.vertices,a.period_ms,a.burst,a.archive_rows,a.archive_vertices=96,256,8,4,256,1024
     if a.prepare:prepare(a);return
     seed=json.loads((a.work/'diagnostic.json').read_text());os.environ['FIT_WAIT_PROBE']='1'
-    pair=import_interventions.PAIRS[a.contrast];out=dict(pair=a.contrast,seed=seed['seedSha'],runner=seed['runnerSha'],cases=[])
+    pair=import_interventions.PAIRS[a.contrast];out=dict(pair=a.contrast,pagePolicy=a.pages,schema=seed['schema'],seed=seed['seedSha'],runner=seed['runnerSha'],cases=[])
     for i in range(1,a.repeats+1):
         for order,arms in [('AB',pair),('BA',tuple(reversed(pair)))]:
             for arm in arms:
                 os.environ['FIT_IMPORT_INTERVENTION']=arm
                 # The independently opened save has no archive. A transaction-hold test there would wait for nonexistent work.
-                reopen=None if a.contrast=='transaction' else 'evict'
-                row=contour_migration.measured(a,arm,seed,record_history_changes=True,page_policy='evict',reopen_policy=reopen)
+                reopen=None if a.contrast=='transaction' else a.pages
+                row=contour_migration.measured(a,arm,seed,record_history_changes=True,page_policy=a.pages,reopen_policy=reopen)
                 row.update(trial=i,order=order);out['cases'].append(row)
                 a.output.write_text(json.dumps(out,separators=(',',':'))+'\n')
                 if arm=='coupled-owner' and not row['expectedMix']:

@@ -30,7 +30,7 @@ py -3 quick_native.py --platform windows --rounds 2 --work C:\Temp\FitThreeArm01
 ~~~bash
 T=core/tools/fit-cache-validation
 python "$T/outfit_scale.py" --manifest "$CORPUS/manifest.json" --source-db "$SEED_DB" --work "$W/scale" --output "$W/scale.json" --compact-history --compact-receipt --tiers 8192 --samples-per-tier 768
-python "$T/build_quick_native.py" --core core --caller caller --uat-core 00096011a00ba23bb57d876812c9c96cce39c1aa --uat-caller 5126839fd92cb984569fc9a7d41723572f21e9ce --large-pilot "$LARGE_KIT" --scale-corpus "$CORPUS" --scale-report "$W/scale.json" --kit "$W/quick"
+python "$T/build_quick_native.py" --core core --caller caller --uat-core 00096011a00ba23bb57d876812c9c96cce39c1aa --uat-caller 3ab86c525808aba054471664f9f113f3bc1ee69b --large-pilot "$LARGE_KIT" --scale-corpus "$CORPUS" --scale-report "$W/scale.json" --kit "$W/quick"
 ~~~
 
 构建端用两套真正的 provider 将相同 96 槽写入模拟安装，再由正式停机工具制作 V4 与 V5。大包只提供已公开的低复用样本及容量样本指纹。任何重建包均计算并发布它自己的 ZIP 摘要。
@@ -45,3 +45,7 @@ py -3 profile_closed_cache.py C:\FitQA\UATCopy\ClothingFitCache59
 ~~~
 
 excessRepeatFraction 为 (行数 − 不同完整键数) / 行数；rowsWithNonUniqueKeyFraction 为其所在键至少出现两次的行占比。前者可与千万套敏感性区间的相同字段对照。SQLite 另输出根据原始收据和停机打包规则可共享的行占比、已经存在的模板行占比、按行加权的可共享收据前缀长度。计数不扫描求解输入重新判定其当前有效性；UAT 先核已有文件的摘要、版本、epoch 与完整键。一个真实安装的这些指标仍不足以单独预测千万套最终尺寸。
+
+## 公开 UAT 更新后的安装包证明
+
+三臂 ZIP 的 SHA-256 为 f33b3e72910517fc9218967db65a801a34553d0a241cde90c16774cd4b2e5478。它保留了制作时的 UAT 提交标记 5126839。Ratkin UAT 后来前进至 3ab86c525808aba054471664f9f113f3bc1ee69b，变更文件为 Source/CarryWearHands.cs 和 UAT-CANDIDATE.json。实测重新签出当前 UAT 与同步候选 c62c940656b60587fc43452ffc2c85e49595d711，按原 .NET SDK 9.0.100 和编译路径重建。四个 UAT 生产源码输入、十二个候选生产源码输入、两套完整测试程序集及四份 deps/runtimeconfig 文件逐字节匹配。UAT 的 Runner.dll SHA-256 为 4acddc5ace6b0665e6e3b26bb536106cbafa88337dd418202fed7c63dc5ada28，V4/V5 共用程序集为 a51a26071e6d861764e45bc70f359847b122ee3d7a9beb7555280fa1e083a8ad。此前用该 ZIP 得到的存储小样结果仍对应这两份重编程序。完整游戏安装及 Windows 实机行为有各自的验证范围。

@@ -45,3 +45,14 @@ python3 "$T/import_frame_report.py" --input "$OUT/migration/"{visible,priming,tr
 ~~~
 
 The migration diagnostic adds per-thread block-accounted read/write bytes and allocation deltas on the same owner intervals as GC, JIT, CPU, runnable delay and named waits. The background reports the same byte counters and allocations on the actual touches. Linux write_bytes may charge a dirty page before bytes reach the device. A file-page hit may perform a native read while adding zero block-accounted bytes. Process-wide allocations can occur outside the owner slice. Recorded first visible results end when a managed Part is drawable.
+
+
+For a paired warm-page V5 check, use a separate work directory and the V5 member of the same catalog. Warming file pages leaves the owner in a fresh process; both the live run and its independent cross-profile read record measured residency. The default for the earlier V4 commands remains eviction.
+
+~~~bash
+W5=(python3 "$T/migration_cold_tail.py" --catalog "$WORK/final/catalogs.json" --arm V5
+    --build "$OWNER" --work "$WORK/migration-v5" --dotnet "$DOTNET" --pages warm)
+"${W5[@]}" --prepare --output "$OUT/migration/v5-warm-visible.json"
+"${W5[@]}" --contrast visible --repeats 2 --output "$OUT/migration/v5-warm-visible.json"
+python3 "$T/import_frame_report.py" --input "$OUT/migration/v5-warm-visible.json" --output "$OUT/migration/v5-warm-summary.json"
+~~~
