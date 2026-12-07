@@ -35,6 +35,7 @@ def pack(base,out):
                         ('RunStoragePilot.cmd','Run.cmd'),('STORAGE_PILOT.md','README.md')]:
         shutil.copyfile(HERE/name,out/target)
     receipt={k:proof[k] for k in ('sourceRefs','officialSources','diagnosticSources','sourceManifest')}
+    if 'caseSeal' in proof:receipt['caseSeal']=proof['caseSeal']
     receipt['files']={f.relative_to(out).as_posix():digest(f) for f in sorted(out.rglob('*')) if f.is_file()}
     (out/'storage-kit.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
 

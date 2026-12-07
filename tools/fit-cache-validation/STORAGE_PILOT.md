@@ -31,12 +31,18 @@ result.json 记录宿主、实际 SQLite 库、页宽、64 个独立写入的有
 
 ## 公开构建复验
 
-从配套提交取两仓候选和已生成的公开 sweep/manifest.json 及 blobs。下列为单独的 Linux 构建流程；选择该机临时工作卷用于构建和 SDK 临时文件。本地 Windows 小样使用已经构建的包。构建机需 .NET 9 SDK、Python 和 SQLite 开发环境。构建脚本使用 build_write_tail.py 的无种子形式；这里不会构造或运行页宽比较。sealed-worker 只作为可重建输入。storage-kit.json 记录生产/观察源码、输入指纹和每个包文件的 SHA-256。不同构建路径可能改变 DLL 哈希；可用发布 ZIP 的外部 SHA-256 核对所收到的制品。
+Linux 从冻结的公开生成器重新解算了 4,015 个有效输入。64 件入选样本的 70 个网格文件逐字节一致，槽位、收据和有序历史也一致；独立编译后，32 个帷幔样本（格式 15）的完整键发生变化。该生成器将加载的引擎程序集 MVID 计入这些键。同负载写入复验应使用封存的完整键和负载。
+
+按回执取两仓候选。另行重编 QA 程序时，取已独立核对 ZIP SHA-256 的旧包。R12 包内的 write-kit.json 或本轮包内的 storage-kit.json 均可作为封存清单。新包带有清单及各输入 SHA-256。下面示例使用 R12 清单在 Linux 单独重编，构建临时文件放在所选构建工作卷。只用旧包的 64 项输入和清单；工作程序从两个源码仓重新编译。
 
 ~~~sh
 T=core/tools/fit-cache-validation
-python3 "$T/build_write_tail.py" --core core --caller caller --manifest "$SWEEP/manifest.json" --kit sealed-worker
+python3 "$T/build_write_tail.py" --core core --caller caller \
+  --sealed-cases "$R12/write-kit.json" --seal-sha256 38a886e03c503bba00d7c57bb1886dd48be2a64fc627d24b1c0ccb6537238abc \
+  --kit sealed-worker
 python3 "$T/package_storage_pilot.py" --base sealed-worker --out new-storage-kit
 ~~~
+
+R13 作为输入时，改为已验包中的 storage-kit.json，使用该版本回执的清单 SHA-256。构建器检查清单、case 表及每个 body/source 的内容寻址文件名和实际字节；清单不匹配或输入被替换会在启动构建前被拒绝。两次封存应得到相同 cases/cases.json 哈希和完全相同的 blobs。保留原有 --manifest 选项供新的 4,015 项求解 sweep 选样。重新编译可能改变程序集 MVID 和完整键，接受同一运行时结果不等于重新生成了同一批完整键。运行时复验只使用包内固定输入。开发者重建需要 .NET 9 SDK、Python 及公开双仓；终端用户不需要这些构建输入。不同构建路径也可能改变 DLL 的字节哈希。
 
 开发者可在 Linux 普通用户下用完整路径执行 `python3 -I -B -S storage_pilot_controls.py --kit /path/to/new-storage-kit --work /path/to/fresh-controls --dotnet /path/to/dotnet`，检查只读包仍能运行、缺参数/错误路径和损坏输入被拒绝。Windows 分支另会实际检验 C 盘目标被拒绝；受限账户无法创建链接时会标出该项跳过。

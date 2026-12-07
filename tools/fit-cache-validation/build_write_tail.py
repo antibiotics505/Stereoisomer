@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import re
 import shutil
 import subprocess
 import sqlite3
@@ -42,6 +43,39 @@ def select(directory, manifest):
                            Context=r["context"],Target=r["target"],Index=r["index"],Signature=r["signature"],
                            Body=r["body"],Source=r["source"],History=r["history"]))
     (directory/"cases.json").write_text(json.dumps(export,indent=2)+"\n")
+
+
+
+def sealed_cases(manifest, expected_sha256):
+    """Read only pinned case bytes, so recompiling the solver cannot change the test cohort."""
+    data=manifest.read_bytes()
+    seal=hashlib.sha256(data).hexdigest()
+    if seal!=expected_sha256.lower():
+        raise ValueError("Sealed kit manifest SHA-256 differs")
+    proof=json.loads(data)
+    base=manifest.resolve(strict=True).parent
+    def read(name):
+        path=(base/"cases"/name).resolve(strict=True)
+        if not path.is_relative_to(base):
+            raise ValueError("Case file lies outside the sealed kit")
+        content=path.read_bytes()
+        if hashlib.sha256(content).hexdigest()!=proof["files"].get("cases/"+name):
+            raise ValueError("Case digest differs: "+name)
+        return content
+    files={"cases.json":read("cases.json")}
+    rows=json.loads(files["cases.json"])
+    if (len(rows)!=64 or sum(r["Format"]==5 for r in rows)!=32 or sum(r["Format"]==15 for r in rows)!=32
+        or any(len({r[k] for r in rows})!=64 for k in ("Slot","Key"))
+        or any(not re.fullmatch("[0-9A-F]{64}",r[k]) for r in rows for k in ("Slot","Key"))):
+        raise ValueError("Expected 64 independent sealed cases")
+    for row in rows:
+        for name in (row["Body"],row["Source"]):
+            matched=re.fullmatch(r"blobs/([0-9A-F]{64})\.bin",name)
+            if not matched or matched[1].lower()!=proof["files"].get("cases/"+name):
+                raise ValueError("Case blob name differs from its content digest")
+            if name not in files:
+                files[name]=read(name)
+    return files,proof["sourceManifest"],dict(kitManifestSha256=seal,casesSha256=proof["files"]["cases/cases.json"])
 
 
 def replace(path, before, after):
@@ -83,13 +117,29 @@ def add_seeds(kit, paths):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ("kit","core","caller","manifest"):
+    for name in ("kit","core","caller"):
         p.add_argument("--"+name,type=Path,required=True)
+    inputs=p.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--manifest",type=Path,help="Full public solver sweep")
+    inputs.add_argument("--sealed-cases",type=Path,help="Verified R12 write-kit.json or R13 storage-kit.json")
+    p.add_argument("--seal-sha256",help="Expected manifest SHA-256 from the independently verified source kit")
     p.add_argument("--dotnet",default="dotnet")
     p.add_argument("--seed",action="append",type=Path,default=[],help="Stopped disjoint default and candidate stores, in this order")
     a=p.parse_args()
+    if bool(a.sealed_cases)!=bool(a.seal_sha256):
+        p.error("--sealed-cases requires --seal-sha256; use neither with --manifest")
+    case_seal=None
+    if a.sealed_cases:
+        copied,source_manifest,case_seal=sealed_cases(a.sealed_cases,a.seal_sha256)
+    else:
+        source_manifest=digest(a.manifest)
     a.kit.mkdir(parents=True,exist_ok=False)
-    select(a.kit/"cases",a.manifest)
+    if a.sealed_cases:
+        (a.kit/"cases/blobs").mkdir(parents=True)
+        for name,content in copied.items():
+            (a.kit/"cases"/name).write_bytes(content)
+    else:
+        select(a.kit/"cases",a.manifest)
     a.light_auto=True
     a.source_hashes={}
     with tempfile.TemporaryDirectory() as temp:
@@ -112,10 +162,11 @@ def main():
     for name in ("write_tail.py","native_pilot.py"):
         shutil.copyfile(HERE/name,a.kit/name)
     layouts=add_seeds(a.kit,a.seed)
-    proof=dict(seedLayouts=layouts,officialSources=a.source_hashes,diagnosticSources=hooked,sourceManifest=digest(a.manifest),
+    proof=dict(seedLayouts=layouts,officialSources=a.source_hashes,diagnosticSources=hooked,sourceManifest=source_manifest,
                sourceRefs={name:subprocess.check_output(["git","-C",path,"rev-parse","HEAD"],text=True).strip()
                            for name,path in (("core",a.core),("caller",a.caller))},
                files={f.relative_to(a.kit).as_posix():digest(f) for f in sorted(a.kit.rglob("*")) if f.is_file()})
+    if case_seal:proof["caseSeal"]=case_seal
     (a.kit/"write-kit.json").write_text(json.dumps(proof,indent=2)+"\n")
 
 
