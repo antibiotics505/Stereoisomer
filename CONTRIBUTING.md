@@ -1,6 +1,6 @@
 # Contributing and releases
 
-This workflow applies to the public source once a release is available. Before the first release, the public branches contain documentation only.
+This workflow applies to the public source once a release is available. Before the first release, `main` contains public documentation; `uat` carries the approved public source snapshots. Neither is an installable release.
 
 | Branch | Purpose |
 | --- | --- |
