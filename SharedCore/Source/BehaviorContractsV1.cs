@@ -7,6 +7,9 @@ namespace SharedFigureRuntime.Contracts;
 
 /// <summary>Contact fitting for callers that own mesh geometry and authored constraint data.</summary>
 public static class ApparelContactV1 {
+    /// <summary>Explicit author-controlled cache compatibility version for shared apparel solvers. Advance only on incompatible solver or output changes.</summary>
+    public static string CacheCompatibilityVersion() => "shared-apparel-contact-v1";
+
     public static (Vector3[] Positions, Vector3[] Normals, bool Pass, string Reason, float MaxMove, float MaxStretch, int Changed)
         FitSoft(Vector3[] points, Vector3[] normals, int[] triangles, Func<Vector3,float> surfaceRadius,
                 Func<Vector3,float> sourceRadius, Func<Vector3,float> supportRadius, float fixedAbove,

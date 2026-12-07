@@ -3,6 +3,7 @@
     "type": "SharedFigureRuntime.Contracts.ApparelContactV1",
     "constructors": [],
     "methods": [
+      "System.String CacheCompatibilityVersion()",
       "System.ValueTuple`5[UnityEngine.Vector3[],UnityEngine.Vector3[],SharedFigureRuntime.Contracts.RigidPoseDiagnosticV1[],System.Boolean,System.String] FitRigid(System.Object, UnityEngine.Vector3[], UnityEngine.Vector3[], Int32[], Int32[], System.Collections.Generic.IEnumerable`1[System.ValueTuple`2[System.Object,System.Func`1[System.ValueTuple`2[UnityEngine.Vector3[],System.Int32[]]]]], System.String, System.String, System.Threading.CancellationToken)",
       "System.ValueTuple`7[UnityEngine.Vector3[],UnityEngine.Vector3[],System.Boolean,System.String,System.Single,System.Single,System.Int32] FitSoft(UnityEngine.Vector3[], UnityEngine.Vector3[], Int32[], System.Func`2[UnityEngine.Vector3,System.Single], System.Func`2[UnityEngine.Vector3,System.Single], System.Func`2[UnityEngine.Vector3,System.Single], Single, Single, Single, Single, Single)"
     ]
