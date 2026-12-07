@@ -1,5 +1,7 @@
 # Windows 小样复验
 
+本页归档上一轮含桌面观察的包。当前小型存储复验使用单个默认库，入口见 [STORAGE_PILOT.md](STORAGE_PILOT.md)。
+
 将小样解压到非 C 的 NTFS 卷，例如 E 盘。需要 64 位 Windows、Python 3.11+ 和 x64 .NET 9 Runtime。下面是完整的存储对照入口，参数必须是新目录。
 
 ~~~powershell

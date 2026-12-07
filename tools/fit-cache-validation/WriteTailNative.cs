@@ -176,7 +176,11 @@ internal static class WriteTailNative {
                 Verify(store,f,(f.Sample.Key[0]=='A'?"B":"A")+f.Sample.Key[1..],false);
                 var r=receipts[f.Sample.Slot];
                 var expect=f.Sample.History;
-                if (mode=="bad-history" && ReferenceEquals(f,valid[0])) expect=Array.Empty<OutfitKey>();
+                if (mode=="bad-history" && ReferenceEquals(f,valid[0])) {
+                    Check(expect.Length >= 2 && expect[0] != expect[1],"Expected two distinct history items");
+                    expect=(OutfitKey[])expect.Clone();
+                    (expect[0],expect[1])=(expect[1],expect[0]);
+                }
                 Check(r.Slot==f.Slot && r.Signature==f.Sample.Signature && r.SupportedFormat &&
                     r.Recent.SequenceEqual(expect),"Ordered history differs from witness");
             }
