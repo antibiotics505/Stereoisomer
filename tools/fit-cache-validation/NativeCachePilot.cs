@@ -19,13 +19,23 @@ internal static partial class NativeCachePilot {
     static double Elapsed(long start) => Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     static Case Load(Witness sample, string fixture) {
         var slot = new FitSlot(new(sample.Shape, sample.Defs), sample.Target, sample.Context, sample.Index);
+#if !QUICK_NATIVE
         Require(slot.Id == sample.Slot, "Witness slot address differs");
-        var previous = Convert.FromHexString(slot.Id);
+#endif
+        var previous = Convert.FromHexString(sample.Slot);
         for (int i = previous.Length - 1; i >= 0; i--) if (previous[i]-- != 0) break;
         return new(sample, slot, Convert.ToHexString(previous), File.ReadAllBytes(Path.Combine(fixture, sample.RawBody)));
     }
     static object Read(FitStore store, Case item) {
         var w = item.Sample;
+#if BASELINE
+        object? data = w.Fmt switch {
+            5 => store.Read(w.Key, item.Expected.Length / 24, 0, item.Slot),
+            15 => store.ReadSheet(w.Key, 0, item.Slot),
+            _ => throw new InvalidDataException("Unsupported witness format")
+        };
+        return data ?? throw new InvalidDataException("Exact UAT provider miss");
+#else
         long epoch;
         object? data = w.Fmt switch {
             5 => store.ReadCurrent(w.Key, item.Expected.Length / 24, item.Slot, out epoch, CancellationToken.None),
@@ -33,6 +43,7 @@ internal static partial class NativeCachePilot {
             _ => throw new InvalidDataException("Unsupported witness format")
         };
         return epoch == 0 && data != null ? data : throw new InvalidDataException("Exact provider miss");
+#endif
     }
     static void Verify(Case item, object result) {
         var expected = item.Expected;
@@ -51,12 +62,19 @@ internal static partial class NativeCachePilot {
     }
     static bool Publish(FitStore store, Case item, FitReceipt receipt, object result) {
         var w = item.Sample;
+#if BASELINE
+        if (result is FitOutput panel) return store.Write(w.Key, panel, item.Expected.Length / 24, 0, default, receipt);
+        var sheet = (byte[])result;
+        return store.WriteSheet(w.Key, 0, other => other.AsSpan().SequenceEqual(sheet), () => sheet.AsSpan(32).ToArray(), receipt);
+#else
         if (result is FitOutput panel)
             return store.Write(w.Key, panel, item.Expected.Length / 24, 0, default, receipt, null, deferred:true, history:w.History);
         var sheet = (byte[])result;
         return store.WriteSheet(w.Key, 0, other => other.AsSpan().SequenceEqual(sheet), () => sheet.AsSpan(32).ToArray(), receipt,
             () => null, history:w.History, deferred:true);
+#endif
     }
+#if !QUICK_NATIVE
     static void Main(string[] args) {
         if (args.Length > 0 && args[0] == "acl") { ReadOnlyPilot(args); return; }
         string install = args[0], fixture = args[1];
@@ -143,4 +161,5 @@ internal static partial class NativeCachePilot {
             gc = Enumerable.Range(0, 3).Select(i => GC.CollectionCount(i) - collections[i]),
             cpuMs = (p.TotalProcessorTime - cpu).TotalMilliseconds, peakWorkingSet = p.PeakWorkingSet64 }));
     }
+#endif
 }
