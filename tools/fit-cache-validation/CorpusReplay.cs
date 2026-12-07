@@ -4,6 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using RatkinFacePlaybackTest.ClothingCache;
+#if !BASELINE
+using SharedFigureRuntime.Contracts;
+#endif
 
 // Feed the same exported bits and actual fit receipts into the selected production store.
 internal static class CorpusReplay {
@@ -22,6 +25,7 @@ internal static class CorpusReplay {
         var store=new FitStore(save);
 #else
         var store=new FitStore(Path.Combine(root,"install"),save);
+        var packets=mode=="read-packets"?new FitCacheDatabaseV2(store.DirectoryPath):null;
         if(mode=="migrate"){
             if(!store.StartMigration().Wait(TimeSpan.FromMinutes(2))||!store.MigrationComplete||
                Directory.Exists(Path.Combine(save,"ClothingFitCache59")))
@@ -29,6 +33,8 @@ internal static class CorpusReplay {
         }
 #endif
         var rows=JsonDocument.Parse(File.ReadAllText(Path.Combine(sample,"manifest.json"))).RootElement.GetProperty("rows");
+        bool explicitHistory=mode=="seed-snapshot";
+        bool seed=mode=="seed"||explicitHistory;
         int accepted=0;
         var expected=new Dictionary<string,(FitReceipt Receipt,OutfitKey[] History)>();
         foreach(var row in rows.EnumerateArray()){
@@ -40,20 +46,39 @@ internal static class CorpusReplay {
             var outfit=OutfitKey.Of(S("shape"),names);var receipt=new FitReceipt(new(outfit,S("target"),S("context"),index),S("signature"));
             expected[receipt.Slot.Id]=(receipt,JsonSerializer.Deserialize<OutfitKey[]>(row.GetProperty("history"))!);
             if(receipt.Slot.Id!=S("slotId"))throw new InvalidDataException("slot metadata mismatched");
-            if(mode=="seed"){
+            if(seed){
                 // A rejected earlier wardrobe can still be part of the original recent history.
                 foreach(var seen in expected[receipt.Slot.Id].History.Reverse())store.Remember(seen);
             }
             var raw=B("body");var source=B("source");long epoch=store.Epoch;
+#if !BASELINE
+            if(packets!=null){
+                var stored=packets.ReadCurrentOnWorker(receipt.Slot.Id,key,format,out var actualEpoch,out var basis,default);
+                if(actualEpoch!=epoch||stored==null||!FitPayloadCodecV2.Unpack(stored,basis).AsSpan().SequenceEqual(raw)||
+                   (basis!=null&&!FitPayloadCodecV2.Unpack(basis,null).AsSpan().SequenceEqual(source)))
+                    throw new InvalidDataException("Stored output/basis differs from independent solver bytes");
+                if(packets.Read(receipt.Slot.Id,key,format,checked(epoch+1))!=null||
+                   packets.Read(receipt.Slot.Id,key,format==5?15:5,epoch)!=null)
+                    throw new InvalidDataException("Wrong epoch or format hit");
+            }
+#endif
+            if(mode is "wrong-key" or "bad-stamp"){
+                bool miss=format==5?store.Read(key,raw.Length/24,epoch,receipt.Slot)==null:
+                    store.ReadSheet(key,epoch,receipt.Slot)==null;
+                if(!miss)throw new InvalidDataException("Unexpected fit hit on denied identity");
+                accepted++;
+                continue;
+            }
             if(format==5){
                 var(p,n)=Vectors(raw);
-                if(mode=="seed"){
+                if(seed){
                     var fit=new FitOutput(true,p,n);
 #if BASELINE
                     if(!store.Write(key,fit,p.Length,epoch,CancellationToken.None,receipt))throw new IOException("V5 seed failed");
 #else
                     var(sp,sn)=Vectors(source);
-                    if(!store.Write(key,fit,p.Length,epoch,CancellationToken.None,receipt,new Geometry(sp,sn,[],"replay-source")))
+                    if(!store.Write(key,fit,p.Length,epoch,CancellationToken.None,receipt,new Geometry(sp,sn,[],"replay-source"),
+                        history:explicitHistory?expected[receipt.Slot.Id].History:null))
                         throw new IOException("V5 seed failed");
 #endif
                 }
@@ -65,11 +90,11 @@ internal static class CorpusReplay {
                 using var stream=new MemoryStream();
                 using(var w=new BinaryWriter(stream,Encoding.UTF8,true)){w.Write(1);w.Write(key);w.Write(raw,1,raw.Length-1);}
                 var wire=stream.ToArray();var sealedWire=SHA256.HashData(wire).Concat(wire).ToArray();
-                if(mode=="seed"){
+                if(seed){
 #if BASELINE
                     bool ok=store.WriteSheet(key,epoch,b=>b.AsSpan().SequenceEqual(sealedWire),()=>wire,receipt);
 #else
-                    bool ok=store.WriteSheet(key,epoch,b=>b.AsSpan().SequenceEqual(sealedWire),()=>wire,receipt,()=>source);
+                    bool ok=store.WriteSheet(key,epoch,b=>b.AsSpan().SequenceEqual(sealedWire),()=>wire,receipt,()=>source,history:explicitHistory?expected[receipt.Slot.Id].History:null);
 #endif
                     if(!ok)throw new IOException("V15 seed failed");
                 }
@@ -78,7 +103,7 @@ internal static class CorpusReplay {
             accepted++;
         }
         var receipts=store.ReadReceipts().Where(x=>expected.ContainsKey(x.Slot.Id)).ToArray();
-        if(receipts.Length!=accepted||receipts.Any(r=>{
+        if(receipts.Length!=(mode=="bad-stamp"?0:accepted)||receipts.Any(r=>{
             var match=expected[r.Slot.Id];
             return r.Slot!=match.Receipt.Slot||r.Signature!=match.Receipt.Signature||
                 r.SupportedFormat!=match.Receipt.SupportedFormat||!match.History.SequenceEqual(r.Recent);
