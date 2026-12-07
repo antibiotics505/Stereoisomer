@@ -1,6 +1,6 @@
 # Low-reuse geometry and SQLite pages
 
-The measured database contains 4,015 different full keys and 4,015 complete history packets. The public CPU solvers used generated input meshes. EOF, row authentication, geometry bits, per-row receipt snapshots and wrong-key/format/epoch behavior are checked by the provider tests. The page-size experiment operates on fresh private fixtures. The shipped maintenance and storage code retain their previous behavior.
+The measured database contains 4,015 different full keys and 4,015 complete history packets. The public CPU solvers used generated input meshes. The provider tests compare the geometry bits and per-row receipt snapshots and exercise wrong keys, formats and epochs. The recovery suite covers interrupted and damaged copies. The page-size experiment operates on fresh private fixtures. The shipped maintenance and storage code retain their previous behavior.
 
 On Linux/ext4, the already packed schema-4 file with 4 KiB pages occupies **16,723,968 B**. Rebuilding the same rows with 1 KiB pages uses **15,941,632 B** (−782,336 B, 4.68%); 2 KiB uses **16,187,392 B** (−536,576 B, 3.21%). All packet contents, digests, row stamps, historical order and object IDs are identical. At 1 KiB the complete payload B-tree uses 878,592 fewer bytes. The separate geometry-only B-tree control saves 958,464 B, while the history-only control grows by 11,264 B. The complete database also pays for different fit, object and pointer-map page counts. These figures measure physical packing in this small corpus.
 
@@ -37,4 +37,4 @@ do
 done
 ~~~
 
-The point driver and tick-level results are in the evidence receipt. Prepare its normal diagnostic-free reader from `mixed_v5_points.py --prepare`. Pass the three stopped schema-4 fixture paths, baseline first, to `storage/point_ab.py`. For the smaller Windows write-tail kit, see [the single-command native test](WRITE_TAIL_NATIVE.md). The 64-case write and its held-out seed use the same full-key population as the ledger.
+The point driver and tick-level results are in the evidence receipt. Prepare its normal diagnostic-free reader from `mixed_v5_points.py --prepare`. Pass the three stopped schema-4 fixture paths, baseline first, to `storage/point_ab.py`. For the smaller Windows write-tail kit, see [the single-command Windows pilot](WRITE_PILOT.md). The 64-case write and its held-out seed use the same full-key population as the ledger.
