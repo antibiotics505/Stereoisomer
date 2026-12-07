@@ -2,20 +2,22 @@
   "channel": "uat",
   "gameVersion": "1.7",
   "scope": "source-review-snapshot",
-  "pairReceiptSha256": "868516809E999B24D7E0A56E6FABCAB1EAA9C578227B35BDAFD5FBB9D85DF0D6",
   "packages": {
     "ratkin": {
-      "manifestSha256": "C4D0AFBF50E9D458E85C9EB03F8F112A3CC2885E0C8F14EEBF1D0E448A87CCF5",
-      "dllSha256": "41A00C81D2B1A4147DE42C57F4A529BE2E6EFF2122CA4EA622BE3D9B1F1FD377"
+      "sourceCommit": "b9daf47ced97eb315352c05b67ff202bb35348bc",
+      "manifestSha256": "76D3E801CA7C4936E10C1D2B0FF093212394080A6D6AED8810D9DCC543D0E500",
+      "dllSha256": "A7DDC3F6BB7856CD01D877A22E1C336CAC565780EA1A3497A1584FC1550B85DE"
     },
     "stereoisomer": {
-      "manifestSha256": "9D4FD992CB3C3460E52EF7D3AA4C516B6B878AFFBE64710E092ADC9B9CBD3977",
+      "sourceCommit": "00096011a00ba23bb57d876812c9c96cce39c1aa",
+      "manifestSha256": "7DC86243173D4A6BD8B9B9E1E971365DD393FE028424D2BAB43F0717C1540279",
       "dllSha256": "FF6CF8DCFAFA01ADEAC319B7DCAB9EC99667A37529DECA8A53C9C7FD39398D24"
     }
   },
-  "includes": "Project runtime source for this package and shared contract definitions where applicable.",
-  "excludes": "Game assemblies, mod assets, private build inputs, installable artifacts and QA fixtures.",
+  "validation": "Windows dual-Iso dependency order and game menu checked. Tested package manifest and assembly hashes are given for identification only. Cache performance, full visual acceptance, automatic sorting UI and Workshop distribution are not certified.",
   "reproduciblePackageFromThisCheckout": false,
   "productionRelease": false,
-  "validation": "Seven integrated Windows runtime checks passed; independent visual acceptance pending."
+  "includes": "Runtime source, dependency metadata, and the tested-pair fingerprints.",
+  "excludes": "Game assemblies, model assets, private build inputs, installable artifacts, third-party mods, and QA fixtures.",
+  "notes": "sourceCommit identifies the runtime-source revision tested; metadata-only commits may follow."
 }
