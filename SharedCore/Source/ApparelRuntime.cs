@@ -75,6 +75,22 @@ internal static class ApparelRuntime {
             throw new InvalidOperationException("An apparel provider already owns "+race.defName);
     }
 
+    static bool OccupiedSlots(Profile profile,ThingDef item,out string[] ids){
+        ids=profile.Describe(item)?.Distinct(StringComparer.Ordinal).ToArray()??Array.Empty<string>();
+        return ids.All(id=>!string.IsNullOrWhiteSpace(id)&&slots.ContainsKey(id));
+    }
+
+    // A visible set can contain all its entries exactly when no pair claims the
+    // same exclusive slot. Live chronology only selects the winner of a conflict.
+    internal static bool CanShareSlots(ThingDef race,ThingDef item,ThingDef other){
+        if(item==null)return false;
+        if(race==null||!profiles.TryGetValue(race,out var profile)||!profile.Enabled())return true;
+        if(!OccupiedSlots(profile,item,out var first))return false;
+        if(other==null)return true;
+        return OccupiedSlots(profile,other,out var second)&&
+            !first.Intersect(second,StringComparer.Ordinal).Any(id=>slots[id].Exclusive);
+    }
+
     internal static IReadOnlyDictionary<Apparel,string> ResolveSlots(Pawn pawn,IReadOnlyList<Apparel> worn){
         var rejected=new Dictionary<Apparel,string>(ReferenceEqualityComparer.Instance);
         if(pawn?.def==null||!profiles.TryGetValue(pawn.def,out var profile)||!profile.Enabled())return rejected;
@@ -83,12 +99,11 @@ internal static class ApparelRuntime {
         var candidates=new List<(Apparel Item,string[] Slots,long Serial)>();
         lock(order){
             foreach(var item in worn){
-                var ids=profile.Describe(item.def)?.Distinct(StringComparer.Ordinal).ToArray();
-                if(ids==null||ids.Length==0)continue;
-                if(ids.Any(id=>string.IsNullOrWhiteSpace(id)||!slots.ContainsKey(id))){
+                if(!OccupiedSlots(profile,item.def,out var ids)){
                     rejected[item]="unregistered-occupied-slot";
                     continue;
                 }
+                if(ids.Length==0)continue;
                 long serial=order.Entries.TryGetValue(item,out var entry)?entry.Serial:long.MinValue;
                 candidates.Add((item,ids,serial));
             }

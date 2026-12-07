@@ -3,6 +3,7 @@
     "type": "SharedFigureRuntime.Contracts.ApparelV1",
     "constructors": [],
     "methods": [
+      "Boolean CanShareSlots(Verse.ThingDef, Verse.ThingDef, Verse.ThingDef)",
       "Int32 Revision()",
       "Int64 WearRevision(Verse.Pawn)",
       "System.Collections.Generic.IReadOnlyDictionary`2[RimWorld.Apparel,System.String] ResolveSlots(Verse.Pawn, System.Collections.Generic.IReadOnlyList`1[RimWorld.Apparel])",

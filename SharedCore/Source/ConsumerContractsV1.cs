@@ -37,6 +37,10 @@ public static class ApparelV1 {
 
     public static void Draw(FigureFrame frame,Matrix4x4 root) => ApparelRuntime.Draw(frame,root);
 
+    /// <summary>True if both Defs may survive the active race's occupied-slot rules. Null second Def checks one declaration.</summary>
+    public static bool CanShareSlots(ThingDef race,ThingDef item,ThingDef other) =>
+        ApparelRuntime.CanShareSlots(race,item,other);
+
     public static IReadOnlyDictionary<Apparel,string> ResolveSlots(Pawn pawn,IReadOnlyList<Apparel> worn) =>
         ApparelRuntime.ResolveSlots(pawn,worn);
 
